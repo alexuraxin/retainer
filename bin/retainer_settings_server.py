@@ -8,7 +8,8 @@ the launcher
 
 Endpoints:
   GET  /config          → current config.toml (round-trip of page load).
-  GET  /projects        → JSON of managed projects (allowlist ~/.config/retainer/managed-repos).
+  GET  /projects        → JSON of managed projects (allowlist ~/.config/retainer/managed-repos),
+                          each with its tracker links: the task list and the tasks taken.
   GET  /rigor?project=  → that project's [rigor] block, "" when it declared none (same allowlist).
   GET  /autonomy-status → {configured, paused} of the autonomy (conveyor).
   POST /save            {"config": …}       → overwrite ~/.config/retainer/config.toml.
@@ -18,7 +19,8 @@ Endpoints:
   POST /save-key        {"key": …} → ~/.config/retainer/deepseek_key, mode 600.
   POST /delete-key      → remove that file.
 
-The key routes and the origin check live in the neighbour `settings_key.py`.
+The key routes and the origin check live in the neighbour `settings_key.py`; the allowlist, a
+project's config path and its tracker links in the neighbour `settings_projects.py`.
 """
 
 from __future__ import annotations
@@ -32,9 +34,9 @@ from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import MappingProxyType
-from urllib.parse import unquote
 
 import settings_key
+import settings_projects
 
 HOST = "127.0.0.1"
 UTF8 = "utf-8"
@@ -69,9 +71,6 @@ PAGES_DIR = Path(_pages_arg)
 _config_env = os.environ.get("RETAINER_SETTINGS_CONFIG")
 _default_config = Path.home() / ".config" / "retainer" / "config.toml"
 CONFIG_PATH = Path(_config_env) if _config_env else _default_config
-_repos_env = os.environ.get("RETAINER_MANAGED_REPOS")
-_default_repos = Path.home() / ".config" / "retainer" / "managed-repos"
-MANAGED_REPOS = Path(_repos_env) if _repos_env else _default_repos
 _kill_env = os.environ.get("RETAINER_KILL_SWITCH")
 KILL_SWITCH = Path(_kill_env) if _kill_env else Path.home() / ".retainer" / "conveyor.off"
 _conf_env = os.environ.get("RETAINER_CONVEYOR_CONF")
@@ -88,21 +87,6 @@ def wanted_port() -> int:
         return DEFAULT_PORT
     port = int(raw)
     return port if EPHEMERAL_PORT <= port <= MAX_PORT else DEFAULT_PORT
-
-
-def managed_repos() -> list[Path]:
-    """Allowlist projects from the managed-repos registry (# — comment, blanks skipped).
-
-    Absolute paths.
-    """
-    if not MANAGED_REPOS.is_file():
-        return []
-    picked: list[Path] = []
-    for line in MANAGED_REPOS.read_text(encoding=UTF8).splitlines():
-        stripped = line.strip()
-        if stripped and not stripped.startswith("#"):
-            picked.append(Path(stripped).expanduser())
-    return picked
 
 
 def replace_rigor(config_text: str, rigor_block: str) -> str:
@@ -146,16 +130,6 @@ def replace_rigor(config_text: str, rigor_block: str) -> str:
     return f"{config_text}\n{block}\n"
 
 
-def rigor_file(project: str) -> Path | None:
-    """The project's config path; None when the project is outside the allowlist.
-
-    One call for the read and for the write, so the two cannot drift on the form of a path.
-    """
-    if project not in {str(repo) for repo in managed_repos()}:
-        return None
-    return Path(project) / ".retainer" / "config.toml"
-
-
 def pause_switch(want: bool | None = None) -> dict[str, bool]:
     """Autonomy status + pause (kill-switch). want=None → status; True → pause; False → clear."""
     if want is True:
@@ -179,9 +153,7 @@ class SettingsHandler(SimpleHTTPRequestHandler):
     def do_GET(self) -> None:
         """GET /config · /projects · /rigor?project= (a project's block) · otherwise page files."""
         if self.path.startswith("/rigor?"):
-            # One parameter by contract, so the route is read without a full query parser. The page
-            # sends encodeURIComponent, which writes a space as %20 — unquote, never unquote_plus.
-            config = rigor_file(unquote(self.path.partition("project=")[2]))
+            config = settings_projects.rigor_query(self.path)
             if config is None:
                 self.send_error(HTTPStatus.FORBIDDEN, "project not in managed-repos allowlist")
                 return
@@ -200,12 +172,7 @@ class SettingsHandler(SimpleHTTPRequestHandler):
         if self.path != "/projects":
             super().do_GET()
             return
-        self._send_json(
-            [
-                {"path": str(repo), "name": repo.name}
-                for repo in filter(Path.is_dir, managed_repos())
-            ],
-        )
+        self._send_json(settings_projects.projects(CONFIG_PATH))
 
     def do_POST(self) -> None:
         """POST /save (global config) or /save-rigor.
@@ -270,7 +237,7 @@ class SettingsHandler(SimpleHTTPRequestHandler):
                 HTTPStatus.BAD_REQUEST, "expected JSON object"
             )  # reason-phrase: ASCII only (latin-1)
             return
-        config = rigor_file(str(parsed.get("project", "")))
+        config = settings_projects.rigor_file(str(parsed.get("project", "")))
         if config is None:
             self.send_error(HTTPStatus.FORBIDDEN, "project not in managed-repos allowlist")
             return

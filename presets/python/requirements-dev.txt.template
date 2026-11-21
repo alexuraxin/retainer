@@ -1,21 +1,24 @@
 # Strict dev tooling of the gate. Installed into the venv:  pip install -r requirements-dev.txt
-# Pins are compatible (~=): patches/minors are pulled automatically, a breaking major is deliberate + goes to the debt journal.
+# Pins are EXACT (==): CI builds a fresh venv on every run, so a looser pin lets a linter release change
+# the verdict with no commit. Versions move by the weekly lint-bump workflow (.gitea/workflows/lint-bump.yml):
+# it raises each pin to the newest release at least 7 days old and opens a pull request; the gate on it
+# shows what the new versions mark. After such a merge, reinstall the local venv from this file.
 # ⛔ Under the guard: weakening the set (removing a tool) goes through the owner's key.
 
-ruff~=0.15.0                     # format + lint (rule set — in pyproject); a 0.x minor breaks — narrow pin
-flake8~=7.3                      # host for WPS
-wemake-python-styleguide~=1.6    # WPS — a strict style baseline (pins flake8/pycodestyle tightly itself)
-mypy~=1.20                       # types (strict = true)
-codespell~=2.4                   # spelling in code/strings
-dotenv-linter~=0.7                # environment variable template against the actual file
-deptry~=0.21                      # a dependency is declared and used (both directions)
-yamllint~=1.35                    # CI and config yamls parse
-import-linter~=2.13              # import contracts (command lint-imports)
-pytest~=8.4                      # tests
-pytest-cov~=6.3                  # coverage (--cov-fail-under=100)
-pytest-randomly~=4.1             # random test order — exposes coupling and state leakage between tests
-pytest-timeout~=2.4              # baseline test timeout (pyproject); a hung test goes red instead of hanging to the CI limit
-coverage~=7.15                   # coverage engine
+ruff==0.15.22                    # format + lint (rule set — in pyproject)
+flake8==7.3.0                    # host for WPS
+wemake-python-styleguide==1.6.2  # WPS — a strict style baseline (pins flake8/pycodestyle tightly itself)
+mypy==1.20.2                     # types (strict = true)
+codespell==2.4.3                 # spelling in code/strings
+dotenv-linter==0.9.0              # environment variable template against the actual file
+deptry==0.25.1                    # a dependency is declared and used (both directions)
+yamllint==1.38.0                  # CI and config yamls parse
+import-linter==2.16              # import contracts (command lint-imports)
+pytest==8.4.2                    # tests
+pytest-cov==6.3.0                # coverage (--cov-fail-under=100)
+pytest-randomly==4.1.0           # random test order — exposes coupling and state leakage between tests
+pytest-timeout==2.4.0            # baseline test timeout (pyproject); a hung test goes red instead of hanging to the CI limit
+coverage==7.17.3                 # coverage engine
 
 # The Django module adds (see presets/django/README.md):
 #   django-stubs~=5.1            — types for mypy strict

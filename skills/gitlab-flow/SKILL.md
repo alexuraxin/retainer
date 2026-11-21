@@ -51,7 +51,9 @@ Precondition — the task is taken: the owner gave an "ok" or the `ask_owner` ga
    needed just as with us: without it "done" is checked by nothing. The block's form is the
    project's, if the project has one.
 2. **branch** — off the project's default branch (the address is in the table above, not from
-   memory), named by the convention from the table above.
+   memory), named by the convention from the table above. On taking the task, write the
+   active-issue marker (step 6) and give the owner the task's link in one line: `retainer-state.sh
+   links` prints it in this tracker's `/-/issues/<N>` form, and the next session start shows it too.
 3. **commit** — messages in the project's format; edits in small commits. The format is checked by
    CI: a red commit linter stops work for nothing, and it is fixed by rewriting the message, not by
    arguing with the validator.
@@ -64,8 +66,10 @@ Precondition — the task is taken: the owner gave an "ok" or the `ask_owner` ga
    values.
 6. **cleanup** — the task closed, the branch deleted, the local default branch synced. The
    active-issue marker is kept here BY HAND (Write `<NNN>` to the path `retainer-state.sh path
-   active-issue` prints on taking, an empty Write on closing): it is written by `retainer-task-start.sh`, and that one goes to the
-   Gitea API and does not survive to the write on this tracker.
+   active-issue` prints on taking; on closing run `retainer-state.sh clear <NNN>`, which removes the
+   task from every session's slot, so the settings page stops showing it as taken): it is written by
+   `retainer-task-start.sh`, and that one goes to the Gitea API and does not survive to the write on
+   this tracker.
 
 ## What the engine does NOT use here
 
@@ -110,6 +114,10 @@ habits — otherwise the engine's tooling looks like an imposition and is remove
 The GitLab token is **its own**, from the project environment or a file with `chmod 600` named in
 its `.retainer/PROJECT.md`. Our `retainer_token` does not fit here: its chain is all about Gitea, and
 substituting it means handing our tracker's secret to a foreign host.
+
+When the project names no token of its own, the file at `gitlab_token_path` of the global config
+(set on the settings page) is taken, and only if the host of the project's remote is the host of
+`gitlab_url`. A GitLab on any other host gets no token from there.
 
 The header is its own too: the foreign API accepts `PRIVATE-TOKEN: <token>` (or
 `Authorization: Bearer`), not our tracker's form — a request in the usual form will return a refusal,

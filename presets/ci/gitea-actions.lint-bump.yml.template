@@ -1,0 +1,44 @@
+# Weekly lint bump: the exact pins in requirements-dev.txt move to the newest releases at least 7 days
+# old, as a pull request, never straight into the main branch. The gate on that pull request runs with
+# the new versions: green goes through the ordinary cycle, red stays open and shows what they mark.
+# The scaffold puts it at <project>/.gitea/workflows/lint-bump.yml and substitutes the runner. ⛔ Under the guard.
+#
+# RUNNER REQUIREMENT: the kit engine on the runner's machine ($HOME/retainer or RETAINER_HOME), as for
+# the gate. The bump itself is the engine's bin/retainer-lint-bump.sh; this file only calls it.
+#
+# TOKEN. Gitea starts no workflow for an event made with the job's own token, so a pull request opened
+# with `github.token` gets no gate. Add the secret LINT_BUMP_TOKEN (a user's token with repository
+# write) to make the gate start; without it the pull request still opens and the job says so aloud.
+
+name: lint-bump
+on:
+  schedule:
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
+
+jobs:
+  bump:
+    runs-on: __RUNNER__          # the scaffold substitutes $RETAINER_RUNNER (default self-hosted)
+    steps:
+      - name: checkout (manual — no node)
+        run: |
+          git init -q .
+          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git" \
+            || git remote set-url origin "${{ github.server_url }}/${{ github.repository }}.git"
+          git -c http.extraHeader="Authorization: token ${{ github.token }}" \
+            fetch -q --depth 1 origin "${{ github.sha }}"
+          git checkout -q -f "${{ github.sha }}"
+          git clean -xfdq
+
+      - name: bump the pins and propose them
+        env:
+          BUMP_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
+          BUMP_TOKEN: ${{ secrets.LINT_BUMP_TOKEN || github.token }}
+          USER_TOKEN: ${{ secrets.LINT_BUMP_TOKEN }}
+        run: |
+          engine="${RETAINER_HOME:-$HOME/retainer}"
+          [ -f "$engine/bin/retainer-lint-bump.sh" ] \
+            || { echo "✗ no kit engine at $engine — clone it there or set RETAINER_HOME"; exit 1; }
+          [ -n "$USER_TOKEN" ] \
+            || echo "! LINT_BUMP_TOKEN is not set: the pull request opens, but its gate will not start by itself"
+          bash "$engine/bin/retainer-lint-bump.sh" --pr requirements-dev.txt

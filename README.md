@@ -17,24 +17,43 @@
 
 ---
 
-An AI agent under pressure takes the cheapest path: it writes code with no task behind it, weakens
-the test that is in its way, and says "done" without running anything. A rule in the prompt does not
-stop that — the agent drops the rule with the same motion it drops the code.
+On a complex task an AI agent drifts easily: it changes code nobody asked it to touch, forgets
+requirements, skips checks, deletes files — and prompts alone will not hold it.
 
-Retainer moves the rules out of the agent's reach: into hooks that run before its commands, a gate
-that runs before its commits, and a merge lock the tracker enforces. One plugin, the same rules in
-every project.
+Retainer handles this with engineering, not instructions. The agent works in steps: it understands
+the task, writes a plan, edits the code, checks itself, and only then hands over the result. Dangerous
+actions are blocked by the plugin itself, not by the model's self-discipline.
 
-## What you get
+Inside: 17 skills and 5 agents — plan check, code review, pre-merge check, documentation update, and a
+tester that clicks through your app in a real browser.
 
-| | |
-|---|---|
-| **Task cycle** | issue → plan → plan check → code → gate → review → merge, with five role agents checking the plan, the diff and the merge |
-| **Guard** | blocks the irreversible before it runs: `rm -rf` on work, force-push, secrets leaving the machine, new dependencies, edits to its own wiring |
-| **One-command gate** | format, lint, types, tests, architecture contracts — a fast subset on commit, the full gate on push and in CI |
-| **"Done" gate** | when the agent ends its turn, the tests for what it touched run; on red the turn is refused; when the machine has no free test slot for the whole wait, the run is skipped with a visible note, and a red goes unseen that turn |
-| **Autonomy dial** | from "asks before every step" to a marathon that merges on its own — review and the gate stay on at every level |
-| **One home for rules** | the engine is shared; a project adds only what to protect and its own pitfalls |
+## If you are just starting to build with AI
+
+- **Install in two commands** in the Claude Code chat, in VS Code or in a terminal — see
+  [Install](#install). Then `/retainer:install` checks what the machine is missing and installs it with
+  your OK.
+- **Tasks live in a tracker.** The agent takes a task from it or opens a new one and marks what is done,
+  so nothing gets lost. Works with Gitea (free, runs on your own computer or server) and GitLab. Without
+  a tracker everything else still works; you keep the tasks by hand.
+- **A safety net for the irreversible.** It will not let the agent delete files you need, send passwords
+  and keys out, or break the main branch.
+
+## If you have been developing for a while
+
+- **The full cycle:** task analysis → plan → code → review → release. Before an edit the agent looks at
+  the project's dependency graph to see which modules the change will touch.
+- **Checks you configure:** ready templates for Python (mypy strict, ruff, import-linter, pytest) and
+  Django. Heavier checks switch on at the steps you choose: plan review, a browser test, a second opinion
+  from another model (DeepSeek, for example — bring your own API key). Linter versions do not go stale:
+  once a week a pull request offers the new releases, and your checks show what they would flag before
+  you take them.
+- **Tests run in layers:** at the end of a turn, only for the files the session changed; on commit, a
+  fast linter; on push and in CI, the full run.
+- **Four autonomy levels**, from manual to "marathon". A level removes questions, not checks. Review is
+  done by a separate agent in a clean context: it sees only the task and the diff, not the author's
+  reasoning. Merging into the main branch stays with a person by default.
+- **Hard bans only where a mistake cannot be undone:** irreversible commands, leaking secrets, new
+  dependencies without asking. The rest of the work is not slowed down by extra procedure.
 
 ## How it works
 
@@ -87,8 +106,9 @@ settings page — `/retainer:settings`, section "Second opinion" — never into 
 
 **3. Connect a project** — about 15 minutes: [Onboarding](ONBOARDING.md).
 
-To update: `/plugin marketplace update retainer`, then `/plugin install retainer` again — without the
-first command the second installs the cached version.
+To update: turn on auto-update once — `/plugin` → Marketplaces → retainer → Turn on auto-update — and
+new versions arrive on their own. By hand: `/plugin marketplace update retainer`, then
+`/plugin install retainer` again. `/retainer:install` shows whether auto-update is on.
 
 **Needs:** Claude Code, git, bash and Python 3. Works with any git host; the automated task lifecycle
 speaks Gitea or GitLab.

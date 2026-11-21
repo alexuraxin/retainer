@@ -31,7 +31,7 @@ acts, secret egress, new dependencies and writes to its own wiring. File edits a
 | Hook | Does |
 |---|---|
 | `hooks/write_advice.py` | names the skill for the kind of file being written (kinds in `hooks/write_advice.rules`); on a grep for a function name, names the code-graph command (`hooks/search_advice.py`) |
-| `hooks/session_context.py` | injects the hot part of `.retainer/PROJECT.md` at session start; shows the session mode line |
+| `hooks/session_context.py` | injects the hot part of `.retainer/PROJECT.md` at session start; shows the session mode line and the tracker line (the task list, and the task in work) |
 | `hooks/project_context.py`, `hooks/project_doc.py` | pick which part of the project document to feed; table `hooks/context.rules` |
 | `hooks/stop_gate.py` | the "done" gate: on a turn whose final message claims done, runs the tests for the files this session changed and the project's `lint_command`; red refuses the turn. Files another session or the owner left in the tree are not judged, and a turn with none of its own changes runs nothing. When the engine's own runner finds every suite slot on the machine busy for the whole wait, the tests are skipped with a visible note and the turn is not refused, so a red goes unseen that turn |
 

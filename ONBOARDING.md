@@ -43,6 +43,17 @@ terminal: open a new terminal window and run `claude`), and run `/retainer:insta
 A rerun installs only what is still missing. On Linux it prints the `apt` commands instead. Until python3 is
 there the hooks stay quiet and protection is off; the session start says so.
 
+The tracker is offered too. When no tracker answers, the check gives three ways on, and you pick one:
+- **a local Gitea** on this Mac — the install group `gitea`: Gitea and its CI runner through Homebrew, both
+  running as services, your first user, the tracker token in `~/.config/retainer/gitea_token` and the web
+  password in `~/.config/retainer/gitea_password` (both readable only by you, never shown), and a runner
+  registered under your user, so it serves every project of yours;
+- **a GitLab you already have** — its address and the path to a file holding its token go on the settings
+  page, `/retainer:settings`; GitLab itself is not installed;
+- **no tracker** — step 4b.
+
+A tracker that already answers is shown with its address, and nothing is installed over it.
+
 Optional: a DeepSeek key turns on a second, independent opinion before risky steps. Paste it on the settings
 page — `/retainer:settings`, section "Second opinion" — never into the chat.
 
@@ -51,6 +62,10 @@ The guard comes with the plugin: `hooks/hooks.json` attaches it to `PreToolUse` 
 from the versioned cache. The same file wires the work-kind advisor — `PreToolUse` with matcher
 `Bash|Write|Edit|Grep`; it cancels nothing, names the skill to take for that work, and on a grep for a function name names the code-graph command. Do NOT write anything into `~/.claude/settings.json` by hand — registered there too, it would be doubled.
 Restart the session (plugin hooks are read at startup) and verify with a live command — a guard probe in any project's gate.
+
+Installed from GitHub, turn on auto-update once — in the chat: `/plugin` → Marketplaces → retainer →
+Turn on auto-update; Claude Code then updates the plugin at startup. `/retainer:install` shows whether it
+is on, and whether the engine clone (step 4) is at the plugin's version.
 
 Updating the plugin from a **directory source** (the marketplace is a folder, not a git host) requires an order:
 ```
@@ -84,6 +99,8 @@ The clone does not follow a plugin update: after `claude plugin update`, run `gi
 the gate and the merge lock run the version the hooks run.
 
 ### 4a. With a tracker — Gitea or GitLab
+No tracker yet: `/retainer:install` sets up a local Gitea with its runner (step 1.5), or takes the address of a GitLab you have on the settings page. A runner it registers is already at user level, so the runner step below is done.
+
 **New:** `<clone>/bin/retainer-new.sh <name>` — a scaffold with full strictness out of the box (gate, guard config, CI, AGENTS.md, the task skeleton `.gitea/ISSUE_TEMPLATE/task.md`).
 **Existing:** put in `.retainer/config.toml` + `.retainer/PROJECT.md`, then CI (template `<clone>/presets/ci/gitea-actions.gate.yml.template` → `.gitea/workflows/gate.yml`) and only after it `<clone>/bin/setup-repo.sh <owner/repo> --protect` <!-- retainer:allow-link: the paths are CREATED by this instruction, they do not exist in the engine itself -->
 

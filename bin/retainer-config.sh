@@ -286,6 +286,62 @@ retainer_repo_slug() {
   printf '%s\n' "$url" | awk -F/ 'NF >= 2 && $(NF-1) != "" && $NF != "" { print $(NF-1) "/" $NF }'
 }
 
+# retainer_tracker_web <dir> — `<kind> <web base>` of the tree's tracker, read from its remote with no
+# network; empty when the remote names no web host (none, a local path, `file://`).
+# The FULL remote path is kept: a GitLab nested group `g/sub/p` is not the slug's `sub/p`. Userinfo is
+# dropped before anything prints, the remote's and the tracker address's alike. An http remote is its own
+# web base. An ssh remote's port is the ssh port, so its web base is plain https, or, on the tracker's
+# host, the configured address with its web port and path prefix.
+# Fail-closed: a host outside [A-Za-z0-9.-] (an IPv6 literal, a transport helper), a port that is not
+# digits, or a path holding whitespace, `?`, `#`, `@`, `:` or starting with `/` (a server filesystem path, and
+# what another scheme such as `file://` or `git://` leaves after the scp split) gives no link at all.
+# kind: `gitea` on the tracker's host and by default (GitHub shares the form), `gitlab` when the host
+# says so, in any case, or the tree carries `.gitlab-ci.yml`.
+retainer_tracker_web() {
+  local dir="${1:-.}" remote url rest scheme hostport host path tracker tauth thost kind=gitea base top
+  remote="$(retainer_remote "$dir")"
+  [ -n "$remote" ] || return 0
+  url="$(git -C "$dir" remote get-url "$remote" 2>/dev/null)" || return 0
+  url="${url%/}"; url="${url%.git}"
+  case "$url" in
+    http://*|https://*) scheme="${url%%://*}"; rest="${url#*://}" ;;
+    ssh://*) scheme=ssh; rest="${url#ssh://}" ;;
+    */*:*) return 0 ;;     # a slash before the colon: a local path, as git reads it
+    *:*) scheme=ssh; rest="${url%%:*}/${url#*:}" ;;
+    *) return 0 ;;
+  esac
+  hostport="${rest%%/*}"; path="${rest#*/}"
+  [ "$path" != "$rest" ] && [ -n "$path" ] || return 0
+  hostport="${hostport##*@}"; host="${hostport%%:*}"
+  case "$host" in ""|*[!A-Za-z0-9.-]*) return 0 ;; esac
+  case "$hostport" in *:|*:*[!0-9]*) return 0 ;; esac
+  case "$path" in /*|*[[:space:]?#@:]*) return 0 ;; esac
+  if [ "$scheme" = ssh ]; then base="https://$host"; else base="$scheme://$hostport"; fi
+  tracker="${GITEA_URL:-$(retainer_cfg tracker_url http://localhost:3000)}"; tracker="${tracker%/}"
+  tauth="${tracker#*://}"; tauth="${tauth%%/*}"
+  thost="${tauth##*@}"; thost="${thost%%:*}"
+  top="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)" || top="$dir"
+  if [ "$host" = "$thost" ]; then
+    [ "$scheme" = ssh ] && base="${tracker%%://*}://${tauth##*@}${tracker#*://"$tauth"}"
+  else
+    case "$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')" in *gitlab*) kind=gitlab ;; esac
+    [ -f "$top/.gitlab-ci.yml" ] && kind=gitlab
+  fi
+  printf '%s %s/%s\n' "$kind" "$base" "$path"
+}
+
+# retainer_issues_url <dir> — the web address of the tree's task list; a task is `<list>/<N>`. Empty
+# when `retainer_tracker_web` is.
+retainer_issues_url() {
+  local web
+  web="$(retainer_tracker_web "${1:-.}")"
+  case "$web" in
+    gitlab\ *) printf '%s/-/issues\n' "${web#* }" ;;
+    ?*) printf '%s/issues\n' "${web#* }" ;;
+  esac
+  return 0
+}
+
 # retainer_session — the session's slot name: CLAUDE_CODE_SESSION_ID reduced to [A-Za-z0-9-], or `shared`.
 # The value becomes a path component, so nothing but those characters reaches it.
 retainer_session() {
@@ -325,14 +381,21 @@ retainer_marker_set() {
   mkdir -p "$slot" 2>/dev/null && printf '%s\n' "$3" > "$slot/$2" 2>/dev/null
 }
 
-# retainer_marker_clear <dir> <name> <value> — removes the marker from the session's slot and from the
-# shared one, each only when it holds <value>: a neighbour's task is never erased.
+# retainer_marker_clear <dir> <name> <value> [--everywhere] — removes the marker from the session's slot
+# and from the shared one, each only when it holds <value>: a neighbour's task is never erased.
+# --everywhere: from every session slot of the project — a closed task is in work in none of them, and
+# a slot left holding it shows a closed task as taken. A slot holding another number is still kept.
 # Prints how many it removed.
 retainer_marker_clear() {
-  local home place n=0
+  local home place n=0 places
   home="$(retainer_state_dir "$1")"
-  for place in "$home/$(retainer_session)/$2" "$home/shared/$2"; do
+  places="$home/$(retainer_session)/$2
+$home/shared/$2"
+  [ "${4:-}" = --everywhere ] && places="$(printf '%s\n' "$home"/*/"$2")"
+  while IFS= read -r place; do
     [ -f "$place" ] && [ "$({ tr -dc '0-9' < "$place"; } 2>/dev/null)" = "$3" ] && rm -f "$place" 2>/dev/null && n=$((n + 1))
-  done
+  done <<PLACES_EOF
+$places
+PLACES_EOF
   printf '%s\n' "$n"
 }

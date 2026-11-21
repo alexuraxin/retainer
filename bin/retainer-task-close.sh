@@ -377,8 +377,9 @@ fi
 # The active-task marker — symmetric to task-start. It asserts "this task is in progress", and
 # after closing the assertion is false. Until now nobody removed it: the only writer is
 # task-start, so the value outlived its task by days. Its readers are the route, preflight and conformance.
-# ONLY its own number is removed, from this session's slot and the shared one: another session's task, or a
-# neighbouring task in the same slot, is not this close's to erase. A missing file is not an error —
+# ONLY its own number is removed, from every session slot of the project: a closed task is in work in none
+# of them, and a dead session's slot left holding it shows the owner a closed task as taken. A slot holding
+# another number is not this close's to erase. A missing file is not an error —
 # starting could have gone without a marker.
 marker_said="no marker"
 marker_top="$(git rev-parse --show-toplevel 2>/dev/null || printf '')"
@@ -387,10 +388,13 @@ marker_top="$(git rev-parse --show-toplevel 2>/dev/null || printf '')"
 [ -n "$marker_top" ] || marker_said="outside a git repository — marker not checked"
 if [ -n "$marker_top" ]; then
   held="$(retainer_marker "$marker_top" active-issue)"
-  if [ "$(retainer_marker_clear "$marker_top" active-issue "$NUM")" != 0 ]; then
-    marker_said="marker removed"
-  elif [ -n "$held" ] && [ "$held" != "$NUM" ]; then
+  cleared="$(retainer_marker_clear "$marker_top" active-issue "$NUM" --everywhere)"
+  if [ -n "$held" ] && [ "$held" != "$NUM" ]; then
     marker_said="marker holds another task — untouched"
+  elif [ "$cleared" != 0 ] && [ -n "$held" ]; then
+    marker_said="marker removed"
+  elif [ "$cleared" != 0 ]; then
+    marker_said="no marker here; removed from another session's slot"
   elif [ -n "$held" ]; then
     marker_said="⚠ marker not removed"
   fi

@@ -77,6 +77,9 @@ An older project whose `gate.sh` reads `~/.claude/settings.json` directly migrat
 
 ## Updating
 
+Installed from GitHub: turn on auto-update once (`/plugin` → Marketplaces → retainer → Turn on
+auto-update), and Claude Code updates the plugin at startup. `/retainer:install` reports the switch.
+
 With the marketplace added as a folder, refresh the catalog first, or the update silently does nothing:
 
 ```bash

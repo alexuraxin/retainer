@@ -1,6 +1,6 @@
 ---
 description: "Bring this machine up to what retainer runs on — check what is missing, then install what the person allows."
-argument-hint: "[recommended|pages|ghostrefs]"
+argument-hint: "[recommended|pages|ghostrefs|gitea]"
 ---
 
 Set up the machine for retainer. Speak to the person in their language; they may be installing developer tools for the first time.
@@ -15,7 +15,12 @@ Set up the machine for retainer. Speak to the person in their language; they may
 
    The AGENT MERGE PATH section is optional and is the person's alone. When it prints lines, show them and say what they give: the agent merges a pull request itself once the merge lock and the gate are green, instead of waiting for the person's button. Do not run the `sudo` lines, do not edit `~/.claude/settings.json` for the allow rule, and do not change the merge setting: the person does all three, or leaves the section as it is.
 
-3. Ask which optional groups to install, with the question tool (multi-select). Offer only groups that still have missing tools; `recommended` goes first and is marked recommended. If `$ARGUMENTS` names groups, use those and skip the question.
+   The TRACKER section says where the agent takes tasks. A `✓` line means a tracker answers: say its address and offer nothing. When it lists three ways on, say what each gives and ask, with the question tool, which one the person wants:
+   - **a local Gitea** on this Mac with its CI runner — the `gitea` group in step 3; it needs no password and prints no secret: the web password and the token go into files, mode 600;
+   - **a GitLab they already have** — open `/retainer:settings` and ask them to fill "GitLab address" and "GitLab token" (the path to a file holding the token) there. Never ask for the token in the chat;
+   - **no tracker** — nothing to install; issues and merges are by hand, ONBOARDING.md step 4b.
+
+3. Ask which optional groups to install, with the question tool (multi-select). Offer only groups that still have missing tools; `recommended` goes first and is marked recommended. `gitea` is offered only when the person chose the local Gitea above. If `$ARGUMENTS` names groups, use those and skip the question.
 
 4. Install the chosen groups and show the output:
 
@@ -27,4 +32,4 @@ Set up the machine for retainer. Speak to the person in their language; they may
 
 5. If the DeepSeek key is missing, say that it enables a second, independent opinion before risky steps and is optional. If the person has a key, open the settings page with `/retainer:settings` and ask them to paste it into the "Second opinion" field there. Never ask for the key in the chat.
 
-6. Finish with a short summary: what is installed, what was skipped, the agent merge path's state, and the next step — `retainer new <name>` for a new project, or `/retainer:retrofit` to connect an existing one.
+6. Finish with a short summary: what is installed, what was skipped, the tracker (its address, and for a new local Gitea that the web login is the user name with the password from `~/.config/retainer/gitea_password`), the agent merge path's state, and the next step — `retainer new <name>` for a new project, or `/retainer:retrofit` to connect an existing one.

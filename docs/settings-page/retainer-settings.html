@@ -74,6 +74,17 @@
   .card .key { font-family: var(--mono); font-size: 14px; font-weight: 600; letter-spacing: -.01em; overflow-wrap: anywhere; }
   .card .what { color: var(--muted); font-size: 13.5px; margin-top: 2px; max-width: 68ch; text-wrap: pretty; }
   .card.info { background: var(--surface-2); border-color: var(--line-2); box-shadow: none; }
+  .tasks { list-style: none; margin: 12px 0 2px; padding: 0; display: grid; gap: 7px; }
+  .tasks[hidden] { display: none; }
+  .tasks li { display: grid; grid-template-columns: minmax(0, 18ch) minmax(0, 1fr); gap: 2px 14px; align-items: baseline; font-size: 13.5px; }
+  .tasks a { color: var(--ink); text-decoration-color: var(--line-2); text-underline-offset: 3px; transition: color 200ms, text-decoration-color 200ms; }
+  .tasks a:hover { color: var(--accent); text-decoration-color: var(--accent); }
+  .tasks a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+  .tasks .proj { font-family: var(--mono); font-weight: 600; overflow-wrap: anywhere; }
+  .tasks .taken { display: flex; flex-wrap: wrap; gap: 2px 14px; color: var(--faint); font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .tasks .taken > span { white-space: nowrap; }
+  .tasks .taken a { font-weight: 600; }
+  @media (max-width: 560px) { .tasks li { grid-template-columns: minmax(0, 1fr); } }
   .sep { border-top: 1px solid var(--line-2); padding-top: 12px; margin-top: 12px; }
   .rows { display: grid; gap: 14px; }
   .legend { display: grid; gap: 5px; }
@@ -209,6 +220,18 @@
               <div class="hint"><span>Format</span> <code>owner/repo</code><span>. Incidents from every project are collected in this one repository.</span></div>
             </div>
           </div>
+          <div class="card">
+            <div class="field">
+              <div class="key"><span>GitLab address</span> <span class="keymono">gitlab_url</span> <span class="badge live">works</span></div>
+              <input id="gitlab_url" value="" spellcheck="false">
+              <div class="hint">A GitLab you already have, for example https://gitlab.com. Leave it empty if you have none. /retainer:install checks that it answers.</div>
+            </div>
+          </div>
+          <div class="card info">
+            <div class="key"><span>Tasks by project</span> <span id="tasks-badge" class="badge dead">…</span></div>
+            <div class="what" id="tasks-what">Each project's task list in its own tracker, and the tasks its sessions have taken. Loading the list…</div>
+            <ul class="tasks" id="tasks-list" hidden></ul>
+          </div>
         </section>
 
         <!-- SECRETS -->
@@ -219,6 +242,13 @@
               <div class="key"><span>Gitea token</span> <span class="keymono">gitea_token_path</span> <span class="badge live">works</span></div>
               <input id="gitea_token_path" value="~/.config/retainer/gitea_token" spellcheck="false">
               <div class="hint">The file holding the tracker token. The token is looked for in the environment first, then in this file, then in the standard place.</div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="field">
+              <div class="key"><span>GitLab token</span> <span class="keymono">gitlab_token_path</span> <span class="badge live">works</span></div>
+              <input id="gitlab_token_path" value="~/.config/retainer/gitlab_token" spellcheck="false">
+              <div class="hint">The file holding the GitLab token. It is used only for a project whose remote is on the GitLab address above and which names no token of its own.</div>
             </div>
           </div>
           <div class="card">
@@ -709,6 +739,10 @@
       "Inbox repository": "Репозиторий-инбокс",
       "Format": "В формате",
       ". Incidents from every project are collected in this one repository.": ". Инциденты со всех проектов собираются в этом одном репозитории.",
+      "GitLab address": "Адрес GitLab",
+      "A GitLab you already have, for example https://gitlab.com. Leave it empty if you have none. /retainer:install checks that it answers.": "GitLab, который у тебя уже есть, например https://gitlab.com. Оставь пустым, если его нет. /retainer:install проверит, что он отвечает.",
+      "GitLab token": "Токен GitLab",
+      "The file holding the GitLab token. It is used only for a project whose remote is on the GitLab address above and which names no token of its own.": "Файл с токеном GitLab. Он берётся только для проекта, чей remote лежит на адресе GitLab выше и у которого нет своего токена.",
       "Secrets": "Секреты",
       "a path to a file, never the key itself": "путь к файлу, а не сам ключ",
       "another model checks risky steps": "другая модель проверяет рискованные шаги",
@@ -931,6 +965,14 @@
       "list empty": "список пуст",
       "managed": "под управлением",
       "Managed:": "Под управлением:",
+      "Tasks by project": "Задачи по проектам",
+      "Each project's task list in its own tracker, and the tasks its sessions have taken. Loading the list…": "Список задач каждого проекта в его трекере и задачи, которые взяли его сессии. Загружаю список…",
+      "Each project's task list in its own tracker, and the tasks its sessions have taken. A task stays here until it is closed.": "Список задач каждого проекта в его трекере и задачи, которые взяли его сессии. Задача видна здесь, пока её не закроют.",
+      "No project's repository address names a tracker.": "Ни в одном адресе репозитория нет трекера.",
+      "taken": "взято",
+      "nothing taken": "ничего не взято",
+      "no tracker in the repository address": "в адресе репозитория нет трекера",
+      "no task taken": "задач не взято",
       ". The list is edited with <code>retainer-register.sh</code>.": ". Список правится командой <code>retainer-register.sh</code>.",
       "Opened as <code>file://</code> — no live status. Launch via <code>retainer-settings.sh</code>.": "Открыто как <code>file://</code> — живого статуса нет. Запусти через <code>retainer-settings.sh</code>.",
       "The registry <code>~/.config/retainer/managed-repos</code> is empty — the sweeps see no project. To add: <code>retainer-register.sh add &lt;path&gt;</code>.": "Реестр <code>~/.config/retainer/managed-repos</code> пуст — агент не видит ни одного проекта. Добавить: <code>retainer-register.sh add &lt;путь&gt;</code>.",
@@ -1004,7 +1046,7 @@
     function esc(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 
     // ── layer 1: the global config, common to every project ────────────────────────
-    var fields = ["tracker_url", "tracker_repo", "gitea_token_path", "deepseek_key_path"];
+    var fields = ["tracker_url", "tracker_repo", "gitlab_url", "gitea_token_path", "gitlab_token_path", "deepseek_key_path"];
     function tomlEsc(s) { return s.replace(/\\/g, "\\\\").replace(/"/g, "\\\""); }
     // What a marathon makes of `ask` is shown only while marathon is the chosen level: outside it the
     // notes describe a state that does not exist.
@@ -1213,9 +1255,45 @@
           + tr(". The list is edited with <code>retainer-register.sh</code>.");
       }
     }
+    // The tracker links come from each project's own remote, so a GitLab project links to GitLab.
+    function linkTo(url, text) {
+      if (!/^https?:\/\//.test(url || "")) { return esc(text); }
+      return '<a href="' + esc(url).replace(/"/g, "&quot;") + '" target="_blank" rel="noopener">' + esc(text) + "</a>";
+    }
+    function renderTasks(list) {
+      var badge = document.getElementById("tasks-badge");
+      var what = document.getElementById("tasks-what");
+      var box = document.getElementById("tasks-list");
+      var linked = (list || []).filter(function (p) { return p.tasks; });
+      box.hidden = !linked.length;
+      if (list === false) {
+        badge.textContent = tr("no server"); badge.className = "badge dead";
+        what.innerHTML = tr("Opened as <code>file://</code> — no live status. Launch via <code>retainer-settings.sh</code>.");
+        return;
+      }
+      if (!linked.length) {
+        badge.textContent = tr("nothing taken"); badge.className = "badge dead";
+        what.textContent = tr(list.length ? "No project's repository address names a tracker." : "no projects in managed-repos");
+        return;
+      }
+      var count = 0;
+      box.innerHTML = list.map(function (p) {
+        if (!p.tasks) { return '<li><span class="proj">' + esc(p.name) + '</span><span class="taken">' + tr("no tracker in the repository address") + "</span></li>"; }
+        var taken = (p.taken || []).map(function (t) {
+          count += 1;
+          return "<span>" + linkTo(t.url, "#" + t.number) + " " + tr("taken") + " " + esc(t.since) + "</span>";
+        });
+        return '<li><span class="proj">' + linkTo(p.tasks, p.name) + '</span><span class="taken">'
+          + (taken.length ? taken.join("") : tr("no task taken")) + "</span></li>";
+      }).join("");
+      badge.textContent = count ? count + " " + tr("taken") : tr("nothing taken");
+      badge.className = count ? "badge live" : "badge dead";
+      what.textContent = tr("Each project's task list in its own tracker, and the tasks its sessions have taken. A task stays here until it is closed.");
+    }
     function loadProjects() {
-      fetch("/projects").then(function (r) { return r.json(); }).then(renderProjects)
-        .catch(function () { renderProjects(false); });
+      fetch("/projects").then(function (r) { return r.json(); })
+        .then(function (list) { renderProjects(list); renderTasks(list); })
+        .catch(function () { renderProjects(false); renderTasks(false); });
     }
 
     // ── layer 2: the [rigor] block of the chosen project ─────────────────────────
@@ -1447,7 +1525,7 @@
         render();
         renderRigor();
         if (live.autonomy) { renderAutonomy(live.autonomy); }
-        if (live.projects !== null) { renderProjects(live.projects); }
+        if (live.projects !== null) { renderProjects(live.projects); renderTasks(live.projects); }
         if (live.key) { renderKey(live.key.d, live.key.note); } else if (live.key === false) { keyFailed(); }
         setPstate(live.pstate);
         setPlaceholder(live.placeholder);

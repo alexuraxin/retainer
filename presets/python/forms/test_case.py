@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from contextlib import AbstractContextManager
 
-#: Three queries cover the customer lookup, the invoice list and the write.
+# Three queries cover the customer lookup, the invoice list and the write.
 _EXPECTED_QUERIES: Final = 3
 
 

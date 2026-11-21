@@ -51,7 +51,7 @@ CROSSCUT="$(grep -l '^# end-to-end:' tests/test_*.sh 2>/dev/null)"
 # tests/test_ci_scope.sh. Checked BEFORE the per-file loop: the manifest rule there selects all.
 RELEASE_PATH_RE='^(CHANGELOG\.md|\.claude-plugin/(plugin|marketplace)\.json|docs/changelog\.d/(README\.md|[0-9]+\.(fix|feat)\.md))$'
 RELEASE_SET="tests/test_release.sh tests/test_release_preflight.sh tests/test_plugin_version_sync.sh
-tests/test_changelog_pointers.sh tests/test_marketplace_installable.sh"
+tests/test_marketplace_installable.sh"
 is_release() {
   local f journal=0 manifest=0 dropped=0
   for f in "$@"; do
@@ -147,6 +147,16 @@ for changed in "$@"; do
     # The settings server's key module: its cases run against the server that imports it.
     bin/settings_key.py)
       add "tests/test_settings_server.sh"; continue ;;
+    # The state home and the shared library carry the tracker links; the generic rule would pull only
+    # their own-name corpus, and an edit to the link builder would reach main judged by no one.
+    bin/retainer-state.sh)
+      add "tests/test_state.sh"; add "tests/test_tracker_links.sh"; continue ;;
+    bin/retainer-config.sh)
+      add "tests/test_config.sh"; add "tests/test_state.sh"; add "tests/test_tracker_links.sh"; continue ;;
+    # The settings server's projects module: its cases run against the server, its links through the
+    # links corpus.
+    bin/settings_projects.py)
+      add "tests/test_settings_server.sh"; add "tests/test_tracker_links.sh"; continue ;;
     # The second-opinion reader: no corpus of its own name; its cases live with the MCP wrapper, the
     # untrusted-output frame and the settings server that writes the key it reads.
     bin/second_opinion.py)

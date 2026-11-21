@@ -16,3 +16,4 @@ present   scripts/secret-scan.sh          python/secret-scan.sh.template
 present   uv.toml                         python/uv.toml.template
 present   .editorconfig                   .editorconfig.template
 present   conftest.py                     python/conftest.py.template
+present   .yamllint.yml                   python/yamllint.yml.template

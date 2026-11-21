@@ -4,8 +4,14 @@
 #   retainer-state.sh path active-issue|plan-checked|tree|handoff.md|graph [project dir]
 #   retainer-state.sh get active-issue|plan-checked [project dir]   — the session's own marker digits, or nothing
 #   retainer-state.sh tree                                          — the tree this session took its task in
-# exit 0 — the path is printed and its directory exists (`get` and `tree`: printed or nothing) · 1 — the
-# directory could not be made · 2 — usage.
+#   retainer-state.sh links [project dir]                           — the owner's line: `Tasks: <url>`, plus
+#                                                                     ` · in work: #N <url>` for the task in the
+#                                                                     caller's own slot — with no session, the shared
+#                                                                     one, which `get` deliberately does not read
+#   retainer-state.sh links [project dir] --taken                   — `tasks <url>`, then `taken <N> <date> <url>`
+#   retainer-state.sh clear <N> [project dir]                       — a closed task: its marker leaves every slot
+# exit 0 — the path is printed and its directory exists (`get` and `tree`: printed or nothing; `clear`: the
+# count removed) · 1 — the directory could not be made · 2 — usage.
 #
 # The markers are per session; the handoff and the code graph are one per project (the handoff is written
 # for the NEXT session, which has another id). `graph` names a directory, not a file: its basename is
@@ -20,6 +26,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 usage(){
   echo "usage: retainer-state.sh path active-issue|plan-checked|tree|handoff.md|graph [project dir]" >&2
   echo "       retainer-state.sh get active-issue|plan-checked [project dir] | tree" >&2
+  echo "       retainer-state.sh links [project dir] [--taken]" >&2
+  echo "       retainer-state.sh clear <task number> [project dir]" >&2
   exit 2
 }
 # The tree is looked up across projects: its reader stands outside any repository, where the project key
@@ -33,6 +41,43 @@ if [ "${1:-}" = tree ]; then
     if [ -z "$newest" ] || [ "$place" -nt "$newest" ]; then newest="$place"; pick="$held"; fi
   done
   [ -z "$pick" ] || printf '%s\n' "$pick"
+  exit 0
+fi
+# The owner's links, with no network: the addresses come from the remote. Without --taken, the line the
+# session start shows, with the task in the caller's OWN slot; a run with no session owns the shared one,
+# as retainer_marker_set writes it. With --taken, every task some slot of the project holds, the shared
+# one included, newest marker first and dated by the marker.
+if [ "${1:-}" = links ]; then
+  DIR=.; TAKEN=0
+  for arg in "${@:2}"; do
+    if [ "$arg" = --taken ]; then TAKEN=1; else DIR="$arg"; fi
+  done
+  list="$(retainer_issues_url "$DIR")"
+  [ -n "$list" ] || exit 0
+  if [ "$TAKEN" = 0 ]; then
+    num="$({ tr -dc '0-9' < "$(retainer_state_dir "$DIR")/$(retainer_session)/active-issue"; } 2>/dev/null)"
+    if [ -n "$num" ]; then printf 'Tasks: %s · in work: #%s %s/%s\n' "$list" "$num" "$list" "$num"
+    else printf 'Tasks: %s\n' "$list"; fi
+    exit 0
+  fi
+  printf 'tasks %s\n' "$list"
+  seen=" "
+  # Slot names are [A-Za-z0-9-] (retainer_session), so one path per line of `ls -t` is safe to read.
+  # shellcheck disable=SC2012
+  ls -1t "$(retainer_state_dir "$DIR")"/*/active-issue 2>/dev/null | while IFS= read -r place; do
+    num="$({ tr -dc '0-9' < "$place"; } 2>/dev/null)"
+    [ -n "$num" ] || continue
+    case "$seen" in *" $num "*) continue ;; esac
+    seen="$seen$num "
+    printf 'taken %s %s %s/%s\n' "$num" "$(date -r "$place" +%Y-%m-%d)" "$list" "$num"
+  done
+  exit 0
+fi
+# A closed task leaves every slot of the project: the close of a tracker the engine does not drive (GitLab)
+# has no retainer-task-close.sh, and a dead session's slot would show the task as taken for good.
+if [ "${1:-}" = clear ]; then
+  case "${2:-}" in ""|*[!0-9]*) usage ;; esac
+  retainer_marker_clear "${3:-.}" active-issue "$2" --everywhere
   exit 0
 fi
 case "${1:-}" in

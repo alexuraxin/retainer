@@ -16,9 +16,9 @@ from typing import Final
 
 import pytest
 
-#: Marker to timeout, in seconds. The marker must also be declared in
-#: ``pyproject.toml`` (``markers``), otherwise ``--strict-markers`` rejects it;
-#: here it is given its price in time.
+# Marker to timeout, in seconds. The marker must also be declared in
+# ``pyproject.toml`` (``markers``), otherwise ``--strict-markers`` rejects it;
+# here it is given its price in time.
 _MARKER_TIMEOUTS: Final = types.MappingProxyType(
     {
         'slow': 15,

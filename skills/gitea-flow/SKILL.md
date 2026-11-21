@@ -90,7 +90,8 @@ that:
 2. **branch** — `issue-NNN-slug` off `main`. Steps 1-2 plus the label, the marker and the clock are
    done by ONE command `bin/retainer-task-start.sh <owner/repo> <N>` — symmetric to `task-close.sh`.
    It also prints the task body: the precondition is taken from the tracker, not from the agent's
-   memory.
+   memory. Its `▶ task #N: <url>` line is for the owner: pass it to them as is, in one line, when
+   you take the task — the command's output does not reach their screen by itself.
 3. **commit** — messages `#NNN — …`; edits in small commits, each meaningful.
 4. **pr** — a PR with `Closes #NNN` in the body; the title `#NNN — …`.
 5. **merge** — by the step's gate. Outside an autonomous run it is `off`: stop the flow at "PR

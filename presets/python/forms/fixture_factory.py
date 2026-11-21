@@ -41,8 +41,8 @@ class InvoiceFields(TypedDict, total=False):
     customer_fields: CustomerFields
 
 
-#: Message of the refusal below. A named constant keeps the string out of the
-#: raise, where this preset's linter forbids an inline one.
+# Message of the refusal below. A named constant keeps the string out of the
+# raise, where this preset's linter forbids an inline one.
 _BOTH_CUSTOMER_KEYS = 'pass either customer or customer_fields, not both'
 
 

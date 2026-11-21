@@ -244,8 +244,8 @@ def _checked(event: Event, skill: str) -> bool:
     works, but there is no saving on transcript reading: the price of fail-open in this direction.
     """
     turn = str(event.get("prompt_id") or event.get("session_id") or "-")
-    name = f"advice-{event.get('session_id')}-{event.get('agent_id')}-{skill}"
-    slot = STATE / _UNSAFE.sub("_", name)
+    owner = f"{event.get('session_id')}-{event.get('agent_id')}"
+    slot = STATE / _UNSAFE.sub("_", f"advice-{owner}-{skill}")
     seen = ""
     with contextlib.suppress(OSError):
         seen = slot.read_text(encoding=_UTF8)

@@ -210,6 +210,13 @@ if [ -x "$ROOT/retainer-task-clock.sh" ]; then
   GITEA_TOKEN="$TOKEN" bash "$ROOT/retainer-task-clock.sh" "$REPO" start "$NUM" 2>&1 | tail -1
 fi
 
+# ── the task's web link, for the agent to hand the owner: built from the tree's remote like every other
+#    owner surface, so the form is one for Gitea and GitLab. Outside a working tree there is no remote to read. ──
+if [ "$IN_REPO" = 1 ]; then
+  list="$(retainer_issues_url "${top:-.}")"
+  [ -z "$list" ] || echo "▶ task #$NUM: $list/$NUM"
+fi
+
 # ── the task condition to stdout: the agent reads it from the tracker, not from its own memory. ──
 echo
 echo "── #$NUM $title ──"

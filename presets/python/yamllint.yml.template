@@ -1,0 +1,12 @@
+# yamllint for the gate step "CI and config yamls parse". Copy as `.yamllint.yml` next to pyproject.toml.
+# The step's subject is a yaml that breaks: a syntax error, a duplicate key, bad indentation. Three
+# default style rules are off because the shipped workflows break them by design: their headers are
+# wide comment blocks, a workflow starts at `name:` with no `---`, and `on:` is the Actions trigger key,
+# which yamllint otherwise reads as a boolean.
+# ⛔ Under the guard: turning a rule off here weakens the step.
+extends: default
+rules:
+  line-length: disable
+  document-start: disable
+  truthy:
+    check-keys: false

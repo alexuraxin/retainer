@@ -1039,8 +1039,8 @@ def _unparsed_destructive(command: str) -> bool:
     with the word `rm`.
     """
     view = _cmd_view(_strip_heredocs(command))
-    hits = (re.search(_join(_UNPARSED_POS, rf"{verb}\b"), view) for verb in _DESTRUCTIVE_VERBS)
-    return any(hits)
+    patterns = (_join(_UNPARSED_POS, rf"{verb}\b") for verb in _DESTRUCTIVE_VERBS)
+    return any(re.search(pattern, view) for pattern in patterns)
 
 
 # Heredoc start: `<<WORD`, `<<'WORD'`, `<<-WORD`. The body up to the delimiter line is DATA.
@@ -1439,7 +1439,8 @@ def _expand(token: str, variables: dict[str, str]) -> str | None:
         known = variables.get(name)
         if known is None:
             return None
-        expanded = expanded.replace(f"${{{name}}}", known).replace(f"${name}", known)
+        expanded = expanded.replace(f"${{{name}}}", known)
+        expanded = expanded.replace(f"${name}", known)
     if "$" in expanded:
         return None
     return expanded
@@ -1638,7 +1639,8 @@ def _global_refs(groot: Path) -> list[str]:
     # An unset variable reads as `.`, and an absolute path is never under it.
     with contextlib.suppress(ValueError):
         under = groot.relative_to(Path(os.environ.get(_CONFIG_ENV, "")))
-        refs.extend((f"${_CONFIG_ENV}/{under}", f"${{{_CONFIG_ENV}}}/{under}"))
+        refs.append(f"${_CONFIG_ENV}/{under}")
+        refs.append(f"${{{_CONFIG_ENV}}}/{under}")
     try:
         rel = str(groot.relative_to(HOME))
     except ValueError:

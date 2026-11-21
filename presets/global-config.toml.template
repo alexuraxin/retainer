@@ -5,10 +5,13 @@
 # Tracker for auto-tasks on discipline incidents and for syncing the bypass journal.
 tracker_url  = "http://localhost:3000"
 tracker_repo = "<owner>/<repo>"               # your tracker's repository; replace before use
+# A GitLab you already have (optional): its address, and below the path to the file with its token.
+# gitlab_url = "https://gitlab.com"
 
 # Paths to secrets (chmod 600, outside git) — NOT the values themselves.
 gitea_token_path   = "~/.config/retainer/gitea_token"
 deepseek_key_path  = "~/.config/retainer/deepseek_key"
+# gitlab_token_path = "~/.config/retainer/gitlab_token"   # used only for a project on gitlab_url's host
 
 # Agent autonomy level: manual | assisted | auto | marathon.
 #   marathon — a long autonomous run: no step stops, including merge, and the agent asks

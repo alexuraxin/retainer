@@ -20,8 +20,8 @@ from typing import TYPE_CHECKING, Any, Final, Protocol, final
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
 
-#: A row as a driver hands it over: element types are known to the query, not to
-#: the checker.
+# A row as a driver hands it over: element types are known to the query, not to
+# the checker.
 _Row = tuple[Any, ...]
 
 _SELECT_DUE: Final = """
@@ -29,15 +29,15 @@ SELECT id, customer_id, total, is_settled
 FROM invoice
 WHERE customer_id = :customer_id AND is_settled = 0
 """
-#: Appended for a locking read: PostgreSQL and MySQL parse it, SQLite does not.
+# Appended for a locking read: PostgreSQL and MySQL parse it, SQLite does not.
 _LOCK_SUFFIX: Final = ' FOR UPDATE'
 
 
 class _Outcome(Protocol):
     """What this repository needs from one executed statement."""
 
-    #: Rows the statement touched. A write reports its effect only here: a
-    #: cursor holds no rows after an UPDATE.
+    # Rows the statement touched. A write reports its effect only here: a
+    # cursor holds no rows after an UPDATE.
     rowcount: int
 
     def __iter__(self) -> Iterator[_Row]:

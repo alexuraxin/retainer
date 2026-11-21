@@ -8,18 +8,23 @@ A `SessionStart` event hook. Sections declared by the project with the `start` k
 the agent's context through `hookSpecificOutput.additionalContext`. Matchers: `startup`, `resume`,
 `clear`, `compact`.
 
-The session mode is the one line the OWNER sees too, through `systemMessage`: the autonomy level,
-the merge step, the question gate and a link to the settings page. In a marathon the agent merges
-by itself; without this line the owner learns it after the merge, too late to switch merge to
-manual. All three values come from the engine's `retainer-flow-policy.sh`; a value it does not give
-is shown as `unknown`, and the line with the link stays — a missing line would look exactly like
+The session mode is a line the OWNER sees too, through `systemMessage`: the autonomy level, the
+merge step, the question gate and a link to the settings page. In a marathon the agent merges by
+itself; without this line the owner learns it after the merge, too late to switch merge to manual.
+All three values come from the engine's `retainer-flow-policy.sh`; a value it does not give is
+shown as `unknown`, and the line with the link stays — a missing line would look exactly like
 "nothing to say".
 
+The tracker line follows it: `Tasks: <list>`, plus `in work: #N <task>` when this session holds a
+task. Both links come from the tree's remote (`retainer-state.sh links`), with no network, so a
+GitLab tree gets its own `/-/issues` form; a tree whose remote names no web host has no such line.
+
 Only the terminal draws `systemMessage`. On any other surface the agent is told, beside the
-mode line, to say it at the start of its first reply, on a new conversation only (`startup`,
-`clear`): on `resume` and `compact` the conversation is already under way, and the line would
-repeat mid-run. In a marathon the agent is also told to end the run's final report with the
-settings link, once; that ask goes on every matcher, since a compaction rebuilds its context.
+mode line, to say the owner's lines at the start of its first reply, on a new conversation only
+(`startup`, `clear`): on `resume` and `compact` the conversation is already under way, and the
+lines would repeat mid-run. In a marathon the agent is also told to end the run's final report
+with the settings link, once; that ask goes on every matcher, since a compaction rebuilds its
+context.
 
 `compact` is significant in this list on its own: after compaction the context is rebuilt, and a
 core fed once at start would go away with it. `fork` is deliberately NOT included — a fork inherits
@@ -80,6 +85,9 @@ _ROUTE_SCRIPT = "retainer-route.sh"
 # usual cost is one page.
 _ROUTE_TIMEOUT = 10
 _POLICY_SCRIPT = "retainer-flow-policy.sh"
+_STATE_SCRIPT = "retainer-state.sh"
+# A handful of git reads and a marker file; a slow one costs the line, not the session.
+_LINKS_TIMEOUT = 3
 # The ceiling of ONE resolver call; the usual cost is a bash start.
 _POLICY_TIMEOUT = 3
 _INSTALL_SCRIPT = "retainer-install.sh"
@@ -89,7 +97,11 @@ _INSTALL_ENV = "RETAINER_INSTALL_SUMMARY"
 _INSTALL_TIMEOUT = 2
 # What may reach the owner's screen: the mode line this hook builds, and the installer summary in
 # its own form only — one line naming the command.
-_OWNER = re.compile(r"\A(?:Session mode: |retainer: [^\n]*/retainer:install\Z)")
+_OWNER = re.compile(
+    r"\A(?:Session mode: "
+    r"|Tasks: \S+(?: · in work: #\d+ \S+)?\Z"
+    r"|retainer: [^\n]*/retainer:install\Z)",
+)
 _FRESH = "startup"
 _MODE_STEPS = ("level", "merge", "ask_owner")
 _UNKNOWN = "unknown"
@@ -107,8 +119,8 @@ _TERMINAL = "cli"
 # A conversation starts on these; on `resume` and `compact` it is already under way.
 _FIRST_TURN = frozenset((_FRESH, "clear"))
 _SAY_FIRST = (
-    "The owner's surface does not show the `Session mode:` line above: say that line to them,"
-    " as it is, at the start of your first reply. Once."
+    "The owner's surface does not show the `Session mode:` line above, nor the `Tasks:` line when"
+    " there is one: say them to the owner, as they are, at the start of your first reply. Once."
 )
 _SAY_LAST = (
     "In a marathon, end the final report of the run with one line: settings — {url}. Once, not on"
@@ -129,6 +141,7 @@ if str(_HERE) not in sys.path:
 _BIN = _HERE.parent / "bin"
 _ROUTE = _BIN / _ROUTE_SCRIPT
 _POLICY = _BIN / _POLICY_SCRIPT
+_STATE = _BIN / _STATE_SCRIPT
 _INSTALL = Path(os.environ.get(_INSTALL_ENV) or _BIN / _INSTALL_SCRIPT)
 # Import by call, not by statement: a statement after the path edit would give E402, and one
 # wrapped
@@ -184,16 +197,27 @@ def _run(
 
 
 def _owner(root: Path | None, event: dict[str, object]) -> list[str]:
-    """The lines the owner sees: the session mode inside a managed tree, missing tools on a start.
+    """The owner's lines: the mode and the tracker in a managed tree, missing tools on a start.
 
     The mode line is empty only where the engine carries no resolver at all; a resolver answer
     outside its own words is shown as `unknown`, so a stray line of its output never reaches the
     owner's screen. The link is on the port the settings server picks from the same variable.
+    The tracker line is the links script's own, judged by `_OWNER` like every other; the session
+    is passed on as for the route, so a compacted session finds its own task.
     """
     summary = (
         _run(_INSTALL, ("--summary",), _INSTALL_TIMEOUT) if event.get("source") == _FRESH else None
     )
-    lines = [summary]
+    tasks = None
+    if root:
+        tasks = _run(
+            _STATE,
+            ("links", str(root)),
+            _LINKS_TIMEOUT,
+            cwd=root,
+            session=event.get("session_id"),
+        )
+    lines = [tasks, summary]
     if root and _POLICY.is_file():
         raw = os.environ.get(_SETTINGS_PORT_ENV, "")
         port = int(raw) if raw.isdecimal() else 0

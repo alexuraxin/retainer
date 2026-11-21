@@ -3,7 +3,7 @@
 #
 #   retainer-install.sh                       check: what is present, what is missing, how it gets installed
 #   retainer-install.sh --summary             one line when a required or recommended tool is missing, else nothing
-#   retainer-install.sh --install <group>...  install the groups: recommended · pages · ghostrefs
+#   retainer-install.sh --install <group>...  install the groups: recommended · pages · ghostrefs · gitea
 # exit 0 — the required group is complete (check) / every install step succeeded · 1 — a required tool
 #      is missing / an install step failed or cannot run here · 2 — usage
 #
@@ -12,7 +12,9 @@
 # Plain bash 3.2 and no python: the script must run on a machine that has neither a real python3 nor brew.
 # What needs an administrator password — Apple's developer tools and Homebrew — is never run from here:
 # the person runs the printed lines in Terminal. On Linux nothing is installed, the apt lines are printed.
-# The DeepSeek key is reported as set or missing; its value is never read into output.
+# The DeepSeek key is reported as set or missing; its value is never read into output. The same holds
+# for what the gitea group makes: the password, the access token and the runner's registration token go
+# into files or the environment of one call, never through run_step, which prints its arguments.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -43,7 +45,13 @@ for dir in $EXTRA_PATH; do
 done
 export PATH
 
-usage(){ echo "usage: retainer-install.sh [--summary | --install recommended|pages|ghostrefs ...]" >&2; exit 2; }
+usage(){ echo "usage: retainer-install.sh [--summary | --install recommended|pages|ghostrefs|gitea ...]" >&2; exit 2; }
+
+# The local Gitea the gitea group sets up, and the first line of the app.ini it writes: an app.ini
+# without that line is someone's tracker, answering or not, and the group leaves it alone.
+LOCAL_TRACKER="http://localhost:3000"
+GITEA_MARK="; written by retainer-install.sh"
+WAIT_TRIES="${RETAINER_INSTALL_WAIT:-30}"
 
 # group|tool|what it gives|how it is installed (brew:<pkg> · uv-tool:<pkg> · npm:<pkg> · cargo:<pkg> · - = by the person)
 TABLE='required|devtools|Apple developer tools: git and python3|-
@@ -58,7 +66,9 @@ pages|node|runs the page checks|brew:node
 pages|biome|lints and formats page code|brew:biome
 ghostrefs|cargo|Rust toolchain, builds ghostrefs|brew:rust
 ghostrefs|pyright-langserver|Python references for ghostrefs|npm:pyright
-ghostrefs|ghostrefs|finds code kept alive only by its tests|cargo:ghostrefs'
+ghostrefs|ghostrefs|finds code kept alive only by its tests|cargo:ghostrefs
+gitea|gitea|the tracker: tasks, pull requests and CI on this Mac|brew:gitea
+gitea|gitea-runner|runs the CI jobs of every project on this Mac|brew:gitea-runner'
 
 macos(){ [ "$OS" = Darwin ]; }
 
@@ -132,12 +142,64 @@ linux_steps(){
   echo "  sudo apt install git python3 curl shellcheck nodejs npm"
   echo "  curl -LsSf https://astral.sh/uv/install.sh | sh"
   echo "  uv tool install graphifyy"
+  case " ${1:-} " in *" gitea "*)
+    echo "  Gitea and its runner: https://docs.gitea.com/installation/install-from-binary" ;;
+  esac
+}
+
+# Claude Code keeps an auto-update switch per marketplace, off for one that is not Anthropic's; with it
+# off, a plugin release reaches this machine only by hand. The engine clone the gate and CI read does
+# not follow the plugin at all. Both are reported, never changed: the switch lives in Claude Code's own
+# state, and the clone is the person's working copy.
+CLAUDE_HOME="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+ENGINE_CLONE="${RETAINER_HOME:-$HOME/retainer}"
+
+auto_update(){ # auto_update — on · off · folder (a directory source) · unknown (no retainer marketplace)
+  local file="$CLAUDE_HOME/plugins/known_marketplaces.json"
+  [ -f "$file" ] || { echo unknown; return 0; }
+  # The layout Claude Code writes: two-space indent per level, one key per line.
+  awk '/^  "retainer": \{/ { inside = 1; seen = 1; next }
+       inside && /^  \}/ { inside = 0 }
+       inside && /^      "source": "directory"/ { folder = 1 }
+       inside && /^    "autoUpdate": true/ { on = 1 }
+       END { print (folder ? "folder" : (on ? "on" : (seen ? "off" : "unknown"))) }' "$file"
+}
+
+manifest_version(){ sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$1" 2>/dev/null | head -1; }
+
+older(){ # older <a> <b> — exit 0 when version a is below version b, part by part
+  awk -v a="$1" -v b="$2" 'BEGIN { n = split(a, x, "."); m = split(b, y, "."); if (m > n) n = m
+    for (i = 1; i <= n; i++) if (x[i] + 0 != y[i] + 0) exit !(x[i] + 0 < y[i] + 0); exit 1 }'
+}
+
+plugin_section(){
+  local mine theirs
+  echo
+  echo "PLUGIN"
+  case "$(auto_update)" in
+    on)  printf '  ✓ %-19s %s\n' "auto-update" "on" ;;
+    off) printf '  ✗ %-19s %s\n' "auto-update" "off — in the chat: /plugin → Marketplaces → retainer → Turn on auto-update" ;;
+    folder) printf '  - %-19s %s\n' "auto-update" "the marketplace is a folder: update by hand (ONBOARDING, step 2)" ;;
+    *)   printf '  ? %-19s %s\n' "auto-update" "no retainer marketplace under $CLAUDE_HOME/plugins — not checked" ;;
+  esac
+  mine="$(manifest_version "$ROOT/.claude-plugin/plugin.json")"
+  theirs="$(manifest_version "$ENGINE_CLONE/.claude-plugin/plugin.json")"
+  if [ -z "$theirs" ]; then
+    printf '  - %-19s %s\n' "engine clone" "none at $ENGINE_CLONE — a project's gate and CI need one (ONBOARDING, step 4)"
+  elif [ "$theirs" = "$mine" ]; then
+    printf '  ✓ %-19s %s\n' "engine clone" "$theirs, the same as the plugin"
+  elif [ -n "$mine" ] && older "$mine" "$theirs"; then
+    printf '  ! %-19s %s\n' "engine clone" "$theirs, ahead of the plugin $mine — update the plugin, then restart Claude Code"
+  else
+    printf '  ! %-19s %s\n' "engine clone" "$theirs, the plugin is ${mine:-unknown} — run in Terminal: git -C $ENGINE_CLONE pull"
+  fi
 }
 
 check(){
   local group tool what how title="" mark need_dev="" need_brew="" missing_required=0
   echo "retainer install — machine check ($OS)"
   while IFS='|' read -r group tool what how; do
+    [ "$group" = gitea ] && continue   # the TRACKER section speaks for it
     shown "$group" "$tool" || continue
     if [ "$group" != "$title" ]; then
       title="$group"
@@ -170,8 +232,8 @@ EOF
   else
     printf '  ✓ %-19s %s\n' "deepseek key" "$(key_status)"
   fi
-  echo
-  echo "TRACKER — not installed from here: Gitea or GitLab, ONBOARDING.md step 4"
+  plugin_section
+  tracker_section
   gated_section
   if macos; then terminal_steps "$need_dev" "$need_brew"; else
     [ "$missing_required" = 1 ] && linux_steps
@@ -185,8 +247,59 @@ gated_tracker(){
   local url
   url="$(retainer_cfg tracker_url "$GATED_DEFAULT_TRACKER")"
   url="${url%/}"
-  printf '%s' "$url" | grep -qE '^https?://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?$' || return 1
+  plain_url "$url" || return 1
   printf '%s' "$url"
+}
+
+# plain_url <url> — http(s)://host[:port][/path] and nothing else: no userinfo to print, no leading dash
+# for curl to read as an option, nothing a printed line would carry into a shell.
+plain_url(){ printf '%s' "$1" | grep -qE '^https?://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?$'; }
+
+# gitea_answers <url> — a Gitea API answers there, no token needed. Another server's page on the
+# port does not count: the answer must carry the version field.
+gitea_answers(){
+  plain_url "$1" || return 1
+  curl -s --max-time 5 "$1/api/v1/version" 2>/dev/null | grep -q '"version"'
+}
+
+# gitlab_answers <url> — GitLab answers its version route without a token with 401; a 200 there is some
+# other site at a mistyped address.
+gitlab_answers(){
+  [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$1/api/v4/version" 2>/dev/null)" = 401 ]
+}
+
+tracker_address(){ local url; url="$(retainer_cfg tracker_url "$LOCAL_TRACKER")"; printf '%s' "${url%/}"; }
+
+tracker_section(){
+  local url gitlab
+  echo
+  echo "TRACKER — where the agent takes tasks and opens pull requests"
+  url="$(tracker_address)"
+  if ! plain_url "$url"; then
+    printf '  ✗ %-19s %s\n' "tracker_url" "not a plain http(s) address in ~/.config/retainer/config.toml — fix it on the settings page: /retainer:settings"
+    return 0
+  fi
+  present curl || { printf '  ✗ %-19s %s\n' "tracker" "not checked: curl is missing"; return 0; }
+  if gitea_answers "$url"; then printf '  ✓ %-19s %s\n' "gitea" "$url"; return 0; fi
+  gitlab="$(retainer_cfg gitlab_url "")"; gitlab="${gitlab%/}"
+  if [ -n "$gitlab" ] && ! plain_url "$gitlab"; then
+    printf '  ✗ %-19s %s\n' "gitlab_url" "not a plain http(s) address — fix it on the settings page: /retainer:settings"
+  elif [ -n "$gitlab" ] && gitlab_answers "$gitlab"; then
+    printf '  ✓ %-19s %s\n' "gitlab" "$gitlab"; return 0
+  elif [ -n "$gitlab" ]; then
+    printf '  ! %-19s %s\n' "gitlab" "$gitlab does not answer"
+  fi
+  if macos && present brew && gitea_paths; then
+    if [ -f "$GITEA_INI" ]; then
+      printf '  ! %-19s %s\n' "gitea" "set up in $GITEA_INI, but not answering at $url — start it: brew services start gitea"
+      return 0
+    fi
+  fi
+  printf '  ○ %-19s %s\n' "tracker" "none answers at $url. Three ways on:"
+  if macos; then echo "    1. a local Gitea with its CI runner, installed on this Mac — install group: gitea"
+  else echo "    1. a local Gitea with its CI runner — install group: gitea prints its download page"; fi
+  echo "    2. a GitLab you already have — its address and token file on the settings page: /retainer:settings"
+  echo "    3. no tracker — issues and merges by hand, ONBOARDING.md step 4b"
 }
 
 gated_expected(){ # gated_expected <tracker> — the bytes the install lines write
@@ -286,14 +399,26 @@ install(){
   local want="$*" group tool what how failed=0
   [ -n "$want" ] || usage
   for group in $want; do
-    case "$group" in recommended|pages|ghostrefs) ;; *) usage ;; esac
+    case "$group" in recommended|pages|ghostrefs|gitea) ;; *) usage ;; esac
   done
-  if ! macos; then linux_steps; return 0; fi
+  if ! macos; then linux_steps "$want"; return 0; fi
   if ! present brew; then
     echo "Homebrew is missing, nothing can be installed yet."
     terminal_steps "$(devtools || echo 1)" 1
     return 1
   fi
+  case " $want " in *" gitea "*)
+    if ! plain_url "$(tracker_address)"; then
+      echo "✗ tracker_url is not a plain http(s) address in ~/.config/retainer/config.toml — the gitea group installs nothing"
+      want="$(without gitea $want)"; failed=1
+    elif ! gitea_paths; then
+      echo "✗ brew --prefix named no directory — the gitea group installs nothing"
+      want="$(without gitea $want)"; failed=1
+    elif gitea_foreign; then
+      echo "✓ a Gitea or a tracker token that this group did not set up is here — the gitea group installs nothing"
+      want="$(without gitea $want)"
+    fi ;;
+  esac
   while IFS='|' read -r group tool what how; do
     case " $want " in *" $group "*) ;; *) continue ;; esac
     present "$tool" && { echo "· $tool is present, skipped"; continue; }
@@ -301,8 +426,230 @@ install(){
   done <<EOF
 $TABLE
 EOF
+  case " $want " in *" gitea "*) gitea_setup || failed=1 ;; esac
   echo "Restart the session so it sees the new tools on its PATH."
   return "$failed"
+}
+
+# ── the gitea group: a local Gitea as a brew service, its first user and token, a user-level runner ──
+
+gitea_paths(){ # where the brew services keep their files; fails when brew names no prefix
+  local prefix
+  prefix="$(brew --prefix 2>/dev/null)"
+  [ -n "$prefix" ] || return 1
+  GITEA_WORK="$prefix/var/gitea"
+  GITEA_INI="$GITEA_WORK/custom/conf/app.ini"
+  RUNNER_DIR="$prefix/var/lib/gitea-runner"
+  RUNNER_CFG="$prefix/etc/gitea-runner/config.yaml"
+}
+
+without(){ # without <word> <list...> — the list with every copy of the word dropped
+  local drop="$1" word out=""
+  shift
+  for word in "$@"; do [ "$word" = "$drop" ] || out="$out $word"; done
+  printf '%s' "${out# }"
+}
+
+# gitea_foreign — a Gitea this group did not set up: an app.ini without the mark, answering or not (a
+# stopped or restarting Gitea is still someone's), or, with no app.ini, any Gitea answering at the
+# configured address or at the one the group would take, or a tracker token already here (it belongs
+# to some tracker, which may be stopped or live outside brew). Ownership is read from the disk; an
+# answer alone would let a slow neighbour be taken for ours. One this group wrote is finished on a rerun.
+gitea_foreign(){
+  if [ -f "$GITEA_INI" ]; then
+    [ "$(head -1 "$GITEA_INI")" != "$GITEA_MARK" ]
+    return
+  fi
+  [ -n "$(retainer_token 2>/dev/null)" ] || gitea_answers "$(tracker_address)" || gitea_answers "$LOCAL_TRACKER"
+}
+
+gitea_cli(){ gitea --work-path "$GITEA_WORK" --config "$GITEA_INI" "$@"; }   # never the binary's own directory
+
+gitea_setup(){
+  local user
+  if ! { present gitea && present gitea-runner; }; then
+    echo "✗ gitea or gitea-runner is not installed — nothing set up"; return 1
+  fi
+  user="$(id -un | tr '[:upper:]' '[:lower:]')"
+  gitea_ini || return 1
+  gitea_start || return 1
+  gitea_user "$user" || return 1
+  gitea_token "$user" || return 1
+  gitea_runner "$user" || return 1
+  gitea_tracker_url
+}
+
+gitea_ini(){ # the config written before the first start: SQLite in WAL from the first write on
+  local staged secret_key internal_token jwt_secret lfs_jwt_secret
+  [ -f "$GITEA_INI" ] && { echo "· app.ini is present, left as is"; return 0; }   # ours: gitea_foreign let it through
+  secret_key="$(gitea_cli generate secret SECRET_KEY 2>/dev/null)"
+  internal_token="$(gitea_cli generate secret INTERNAL_TOKEN 2>/dev/null)"
+  jwt_secret="$(gitea_cli generate secret JWT_SECRET 2>/dev/null)"
+  lfs_jwt_secret="$(gitea_cli generate secret LFS_JWT_SECRET 2>/dev/null)"
+  [ -n "$secret_key" ] && [ -n "$internal_token" ] && [ -n "$jwt_secret" ] && [ -n "$lfs_jwt_secret" ] ||
+    { echo "✗ gitea generate secret gave nothing — app.ini not written"; return 1; }
+  mkdir -p "${GITEA_INI%/*}" || return 1
+  staged="$(mktemp "${GITEA_INI%/*}/.app.ini.XXXXXX")" || return 1
+  cat > "$staged" <<INI
+$GITEA_MARK
+APP_NAME = Gitea (local)
+RUN_MODE = prod
+RUN_USER = $(id -un)
+WORK_PATH = $GITEA_WORK
+
+[server]
+PROTOCOL = http
+DOMAIN = localhost
+HTTP_ADDR = 127.0.0.1
+HTTP_PORT = 3000
+ROOT_URL = $LOCAL_TRACKER/
+START_SSH_SERVER = false
+DISABLE_SSH = true
+LFS_START_SERVER = true
+LFS_JWT_SECRET = $lfs_jwt_secret
+
+[database]
+DB_TYPE = sqlite3
+PATH = $GITEA_WORK/data/gitea.db
+; readers and the writer do not block each other
+SQLITE_JOURNAL_MODE = WAL
+
+[security]
+INSTALL_LOCK = true
+SECRET_KEY = $secret_key
+INTERNAL_TOKEN = $internal_token
+
+[oauth2]
+JWT_SECRET = $jwt_secret
+
+[service]
+DISABLE_REGISTRATION = true
+
+[repository]
+ROOT = $GITEA_WORK/data/gitea-repositories
+
+[log]
+MODE = file
+LEVEL = info
+ROOT_PATH = $GITEA_WORK/log
+
+[actions]
+ENABLED = true
+INI
+  mv "$staged" "$GITEA_INI" || { rm -f "$staged"; return 1; }   # mktemp made it 0600: it holds the secrets
+  echo "✓ app.ini written: $GITEA_INI (SQLite in WAL mode)"
+}
+
+gitea_start(){
+  local tries=0
+  gitea_answers "$LOCAL_TRACKER" && { echo "· gitea answers at $LOCAL_TRACKER, skipped"; return 0; }
+  run_step brew services start gitea || return 1
+  while [ "$tries" -lt "$WAIT_TRIES" ]; do
+    gitea_answers "$LOCAL_TRACKER" && { echo "✓ gitea answers at $LOCAL_TRACKER"; return 0; }
+    tries=$((tries + 1)); sleep 2
+  done
+  echo "✗ gitea did not answer at $LOCAL_TRACKER — its log: ${GITEA_WORK%/gitea}/log/gitea.log"
+  return 1
+}
+
+gitea_user(){ # gitea_user <user> — the first admin and its password file; checked whatever token exists
+  local user="$1" mail out password file staged
+  if gitea_cli admin user list 2>/dev/null | awk 'NR > 1 { print $2 }' | grep -qxF "$user"; then
+    echo "· gitea user $user exists"; return 0
+  fi
+  mail="$(git config --global user.email 2>/dev/null)"; [ -n "$mail" ] || mail="$user@localhost"
+  # The answer carries the generated password, printed before the user is stored, so a failure's
+  # answer may carry it too: it is read here and never shown.
+  if ! out="$(gitea_cli admin user create --admin --username "$user" --email "$mail" --random-password 2>&1)"; then
+    echo "✗ gitea admin user create --admin --username $user failed:"
+    printf '%s\n' "$out" | grep -v -i password | tail -3 | sed 's/^/    /'
+    return 1
+  fi
+  password="$(printf '%s\n' "$out" | sed -n "s/.*generated random password is '\(.*\)'.*/\1/p" | head -1)"
+  file="$HOME/.config/retainer/gitea_password"
+  if [ -n "$password" ] && mkdir -p "${file%/*}" && staged="$(mktemp "${file%/*}/.gitea_password.XXXXXX")" &&
+      printf '%s\n' "$password" > "$staged" && mv "$staged" "$file"; then   # mktemp made it 0600
+    echo "✓ gitea user $user created, admin; the web password is in $file"
+  else
+    [ -n "${staged:-}" ] && rm -f "$staged"
+    echo "! gitea user $user created, but its password was not saved — set one in Terminal:"
+    echo "    gitea --work-path '$GITEA_WORK' admin user change-password --username $user --password <new>"
+  fi
+}
+
+gitea_token(){ # gitea_token <user> — the tracker token, written to the first place retainer_token reads
+  local user="$1" file staged
+  [ -n "$(retainer_token 2>/dev/null)" ] && { echo "· a tracker token is present, skipped"; return 0; }
+  file="$(retainer_token_paths | head -1)"
+  mkdir -p "${file%/*}" || return 1
+  staged="$(mktemp "${file%/*}/.gitea_token.XXXXXX")" || return 1
+  if ! gitea_cli admin user generate-access-token --username "$user" --token-name "retainer-$(date +%Y%m%d%H%M%S)" \
+      --scopes all --raw >"$staged" 2>/dev/null || ! grep -q '[^[:space:]]' "$staged"; then
+    rm -f "$staged"; echo "✗ gitea admin user generate-access-token --username $user failed — no token written"; return 1
+  fi
+  mv "$staged" "$file" || { rm -f "$staged"; return 1; }   # mktemp made it 0600
+  echo "✓ the tracker token is in $file (mode 600)"
+}
+
+gitea_runner(){ # gitea_runner <user> — registered at user level, so every project of the user is served
+  local user="$1" token host
+  if [ -f "$RUNNER_DIR/.runner" ]; then
+    echo "· the runner is registered, skipped"
+  else
+    mkdir -p "$RUNNER_DIR" "${RUNNER_CFG%/*}" || return 1
+    [ -f "$RUNNER_CFG" ] && [ ! -f "$RUNNER_CFG.orig" ] && cp "$RUNNER_CFG" "$RUNNER_CFG.orig"
+    cat > "$RUNNER_CFG" <<YAML
+# written by retainer-install.sh; the labels here win over the ones given at registration
+log:
+  level: info
+runner:
+  file: .runner
+  capacity: 1
+  timeout: 3h
+  # how long a request for a task waits for a busy server before it gives the task up
+  fetch_timeout: 30s
+  fetch_interval: 2s
+  labels:
+    - "self-hosted:host"
+YAML
+    token="$(gitea_cli actions generate-runner-token --scope "$user" 2>/dev/null)"
+    [ -n "$token" ] || { echo "✗ gitea actions generate-runner-token --scope $user failed — the runner is not registered"; return 1; }
+    host="$(uname -n)"; host="${host%%.*}"
+    if ! (cd "$RUNNER_DIR" && GITEA_RUNNER_REGISTRATION_TOKEN="$token" gitea-runner register --no-interactive \
+        --instance "$LOCAL_TRACKER" --name "$host" --labels self-hosted:host --config "$RUNNER_CFG" >/dev/null 2>&1); then
+      echo "✗ gitea-runner register failed — the runner is not registered"; return 1
+    fi
+    echo "✓ the runner $host is registered for user $user, label self-hosted:host"
+  fi
+  if brew services list 2>/dev/null | grep -qE '^gitea-runner[[:space:]]+started'; then
+    echo "· the runner service is started, skipped"
+  else
+    run_step brew services start gitea-runner || return 1
+  fi
+}
+
+# gitea_tracker_url — the global config points at the local Gitea. The key goes on the first line, since
+# a key below a [table] is not read; an empty one the settings page wrote is dropped, not repeated. The
+# file is rewritten in place, so a config that is a link stays one.
+gitea_tracker_url(){
+  local cfg="${RETAINER_CONFIG:-$HOME/.config/retainer/config.toml}" current staged
+  current="$(retainer_cfg tracker_url "")"; current="${current%/}"
+  if [ -z "$current" ]; then
+    mkdir -p "${cfg%/*}" || return 1
+    staged="$(mktemp)" || return 1
+    printf 'tracker_url = "%s"\n' "$LOCAL_TRACKER" > "$staged"
+    if [ -f "$cfg" ]; then
+      awk '/^[[:space:]]*\[/ { table = 1 } table || $0 !~ /^[[:space:]]*tracker_url[[:space:]]*=/' "$cfg" >> "$staged"
+    fi
+    if ! cat "$staged" > "$cfg"; then rm -f "$staged"; return 1; fi
+    rm -f "$staged"
+    echo "✓ tracker_url = $LOCAL_TRACKER in $cfg"
+  elif [ "$current" != "$LOCAL_TRACKER" ]; then
+    # Never print what a strange address may carry. Unreachable while install() refuses such a
+    # tracker_url before the group runs; kept for the day this function gets another caller.
+    plain_url "$current" || current="not a plain http(s) address"
+    echo "! tracker_url is $current, not this Gitea at $LOCAL_TRACKER — change it on the settings page: /retainer:settings"
+  fi
 }
 
 case "${1:-}" in
