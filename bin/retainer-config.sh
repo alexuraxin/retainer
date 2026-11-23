@@ -44,23 +44,21 @@ retainer_cfg() {
 # The list of places to look for the tracker token is ONE for the whole engine: a copy in a separate script drifts
 # from the original silently, and a skipped check is indistinguishable from a passed one.
 #
-# A tilde in a declared path is expanded here: the config is written by a human, and `~/...` is the ordinary form;
-# storing it as is would search for a file in a directory named `~`.
+# The place is fixed: the settings page writes the token there, and no config names another. A path declared
+# in an old config is moved here by `retainer-install.sh --install keys`, not read.
 retainer_token_paths() {
-  local declared
-  declared="$(retainer_cfg gitea_token_path "")"
-  [ -n "$declared" ] && printf '%s\n' "${declared/#\~/$HOME}"
-  # The default stays in the chain even when the key is set: on a machine where the key points elsewhere,
-  # the old file may lie nearby and be the only live one.
   printf '%s\n' "$HOME/.config/retainer/gitea_token"
 }
 
-# retainer_token — the tracker token or an empty string. Order: environment → declared path →
-# default.
+# retainer_host_url <url> — a bare http(s) host address, an optional port and slash, no path: the form a
+# token is sent to. One copy for the install report and the publish gate, so the one cannot pass what the
+# other refuses.
+retainer_host_url() { printf '%s' "$1" | grep -qE '^https?://[A-Za-z0-9.-]+(:[0-9]+)?/?$'; }
+
+# retainer_token — the tracker token or an empty string. Order: environment → the fixed file.
 #
-# A NON-EMPTY value counts as valid, not an existing file. An empty or unreadable file does not break the
-# chain: otherwise a declared but empty stub would cancel the live default — and a "no token" verdict
-# would be issued over a machine that has one.
+# A NON-EMPTY value counts as valid, not an existing file. An empty or unreadable file is named on stderr:
+# a silent "no token" over a stub file reads the same as a machine that has none.
 retainer_token() {
   local token="${GITEA_TOKEN:-}" path value
   [ -n "$token" ] && { printf '%s' "$token"; return 0; }
@@ -69,7 +67,7 @@ retainer_token() {
     value="$(cat "$path" 2>/dev/null || true)"
     # The file exists but has no value — an environment defect, and staying silent about it returns that same
     # indistinguishable skip. Diagnostics go to stderr: stdout here is the token value.
-    [ -n "$value" ] || { printf 'retainer: %s is unreadable or empty — searching on\n' "$path" >&2; continue; }
+    [ -n "$value" ] || { printf 'retainer: %s is unreadable or empty\n' "$path" >&2; continue; }
     printf '%s' "$value"
     return 0
   done <<TOKEN_PATHS_EOF

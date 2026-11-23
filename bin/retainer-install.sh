@@ -3,7 +3,7 @@
 #
 #   retainer-install.sh                       check: what is present, what is missing, how it gets installed
 #   retainer-install.sh --summary             one line when a required or recommended tool is missing, else nothing
-#   retainer-install.sh --install <group>...  install the groups: recommended · pages · ghostrefs · gitea
+#   retainer-install.sh --install <group>...  install the groups: recommended · pages · ghostrefs · gitea · keys (moves a key an old config names by path to its fixed file)
 # exit 0 — the required group is complete (check) / every install step succeeded · 1 — a required tool
 #      is missing / an install step failed or cannot run here · 2 — usage
 #
@@ -45,7 +45,7 @@ for dir in $EXTRA_PATH; do
 done
 export PATH
 
-usage(){ echo "usage: retainer-install.sh [--summary | --install recommended|pages|ghostrefs|gitea ...]" >&2; exit 2; }
+usage(){ echo "usage: retainer-install.sh [--summary | --install recommended|pages|ghostrefs|gitea|keys ...]" >&2; exit 2; }
 
 # The local Gitea the gitea group sets up, and the first line of the app.ini it writes: an app.ini
 # without that line is someone's tracker, answering or not, and the group leaves it alone.
@@ -93,10 +93,103 @@ shown(){ # shown <group> <tool> — the row exists on this system
   return 0
 }
 
-key_status(){
-  [ -n "${DEEPSEEK_API_KEY:-}" ] && { echo "set (environment)"; return; }
-  grep -q '[^[:space:]]' "$KEY_PATH" 2>/dev/null && { echo "set"; return; }
+# The four keys the settings page takes, one fixed file each: name|file|the variable that wins|the label.
+KEYS_DIR="$HOME/.config/retainer"
+KEY_ROWS='gitea|gitea_token|GITEA_TOKEN|gitea token
+gitlab|gitlab_token||gitlab token
+github|github_token|GITHUB_TOKEN|github token
+deepseek|deepseek_key|DEEPSEEK_API_KEY|deepseek key'
+
+key_file(){ # key_file <name> <file> — where the page writes that key; the DeepSeek file keeps its test seam
+  if [ "$1" = deepseek ]; then printf '%s' "$KEY_PATH"; else printf '%s' "$KEYS_DIR/$2"; fi
+}
+
+key_status(){ # key_status <file> [variable] — set (environment) · set · missing; never the value
+  [ -n "${2:-}" ] && [ -n "${!2:-}" ] && { echo "set (environment)"; return; }
+  grep -q '[^[:space:]]' "$1" 2>/dev/null && { echo "set"; return; }
   echo "missing"
+}
+
+# keys_section — each key set or missing, and every path line an old config still names: no script
+# reads those any more, and `--install keys` moves them. Read-only, as the whole check is.
+keys_section(){
+  local name file env label state github
+  echo
+  echo "KEYS — pasted on the settings page: /retainer:settings"
+  while IFS='|' read -r name file env label; do
+    state="$(key_status "$(key_file "$name" "$file")" "$env")"
+    if [ "$state" = missing ]; then printf '  ○ %-19s %s\n' "$label" "missing — add it on the settings page: /retainer:settings"
+    else printf '  ✓ %-19s %s\n' "$label" "$state"; fi
+  done <<EOF
+$KEY_ROWS
+EOF
+  while IFS='|' read -r name file env label; do
+    [ -n "$(retainer_cfg "${file}_path" "")" ] &&
+      printf '  ! %-19s %s\n' "${file}_path" "the config names a key path no script reads any more — move it: retainer-install.sh --install keys"
+  done <<EOF
+$KEY_ROWS
+EOF
+  github="$(retainer_cfg github_url "")"; github="${github%/}"
+  [ -n "$github" ] || return 0
+  if ! retainer_host_url "$github"; then
+    printf '  ✗ %-19s %s\n' "github_url" "not a bare http(s) host address — fix it on the settings page: /retainer:settings"
+  elif [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$github" 2>/dev/null)" != 000 ]; then
+    printf '  ✓ %-19s %s\n' "github" "$github"
+  else
+    printf '  ! %-19s %s\n' "github" "$github does not answer"
+  fi
+}
+
+# keys_move — the keys group: a key an old config names by path goes to its fixed file, and the line
+# goes from the config. A fixed file that already holds another value is not overwritten: the owner
+# pastes the right key on the page. A second run finds nothing to do.
+keys_move(){
+  local name file env label line declared fixed failed=0 moved=0
+  while IFS='|' read -r name file env label; do
+    line="${file}_path"
+    declared="$(retainer_cfg "$line" "")"
+    [ -n "$declared" ] || continue
+    declared="${declared/#\~/$HOME}"
+    fixed="$(key_file "$name" "$file")"
+    if [ "$declared" != "$fixed" ]; then
+      if ! grep -q '[^[:space:]]' "$declared" 2>/dev/null; then
+        echo "! $line names $declared, which is empty or unreadable — the line is left; paste the $label on the settings page"
+        failed=1; continue
+      fi
+      if grep -q '[^[:space:]]' "$fixed" 2>/dev/null; then
+        if [ "$(tr -d '[:space:]' < "$fixed")" != "$(tr -d '[:space:]' < "$declared")" ]; then
+          echo "! $fixed already holds another $label than $declared — nothing moved, the line is left; paste the right one on the settings page"
+          failed=1; continue
+        fi
+      else
+        key_copy "$declared" "$fixed" || { echo "✗ the $label could not be written to $fixed"; failed=1; continue; }
+        echo "✓ the $label moved to $fixed (mode 600)"
+      fi
+    fi
+    config_drop "$line" || { echo "✗ $line could not be removed from the config"; failed=1; continue; }
+    echo "✓ $line removed from the config"; moved=1
+  done <<EOF
+$KEY_ROWS
+EOF
+  [ "$moved" = 1 ] || [ "$failed" = 1 ] || echo "· no config line names a key path, nothing to move"
+  return "$failed"
+}
+
+key_copy(){ # key_copy <from> <to> — through a temp file in the target directory and a rename: mode 600
+  local staged
+  mkdir -p "${2%/*}" || return 1
+  staged="$(mktemp "${2%/*}/.${2##*/}.XXXXXX")" || return 1
+  if ! cat "$1" > "$staged" || ! mv "$staged" "$2"; then rm -f "$staged"; return 1; fi
+}
+
+config_drop(){ # config_drop <key> — the flat key's lines go; tables untouched; rewritten in place
+  local cfg="${RETAINER_CONFIG:-$HOME/.config/retainer/config.toml}" staged
+  staged="$(mktemp)" || return 1
+  if ! awk -v k="$1" '/^[[:space:]]*\[/ { table = 1 } table || $0 !~ ("^[[:space:]]*" k "[[:space:]]*=")' "$cfg" > "$staged" ||
+      ! cat "$staged" > "$cfg"; then
+    rm -f "$staged"; return 1
+  fi
+  rm -f "$staged"
 }
 
 on_session_path(){ # on_session_path <tool> — the session itself can run the tool
@@ -225,13 +318,7 @@ check(){
   done <<EOF
 $TABLE
 EOF
-  echo
-  echo "SECOND OPINION"
-  if [ "$(key_status)" = missing ]; then
-    printf '  ✗ %-19s %s\n' "deepseek key" "missing — add it on the settings page: /retainer:settings"
-  else
-    printf '  ✓ %-19s %s\n' "deepseek key" "$(key_status)"
-  fi
+  keys_section
   plugin_section
   tracker_section
   gated_section
@@ -399,8 +486,14 @@ install(){
   local want="$*" group tool what how failed=0
   [ -n "$want" ] || usage
   for group in $want; do
-    case "$group" in recommended|pages|ghostrefs|gitea) ;; *) usage ;; esac
+    case "$group" in recommended|pages|ghostrefs|gitea|keys) ;; *) usage ;; esac
   done
+  # The keys group needs no Homebrew and installs no tool: it runs first, and alone it is the whole run.
+  case " $want " in *" keys "*)
+    keys_move || failed=1
+    want="$(without keys $want)"
+    [ -n "$want" ] || return "$failed" ;;
+  esac
   if ! macos; then linux_steps "$want"; return 0; fi
   if ! present brew; then
     echo "Homebrew is missing, nothing can be installed yet."

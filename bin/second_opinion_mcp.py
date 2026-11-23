@@ -22,7 +22,7 @@ from typing import Any
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _HERE)
-from second_opinion import DEFAULT_MODEL, second_opinion  # noqa: E402 — path is set up above
+from second_opinion import chosen_model, second_opinion  # noqa: E402 — path is set up above
 
 # MethodFn alias: the method-handler type (keeps the METHODS annotation under the WPS nesting
 # threshold).
@@ -50,7 +50,7 @@ TOOL = {
             "context": {"type": "string", "description": "Context: diff, plan, decision, seam"},
             "model": {
                 "type": "string",
-                "description": f"DeepSeek model (default {DEFAULT_MODEL})",
+                "description": "DeepSeek model (default: the one picked on the settings page)",
             },
         },
         "required": ["question"],
@@ -120,7 +120,7 @@ def _m_tools_call(mid: object, req: dict[str, Any]) -> None:
         _error(mid, ERR_INVALID_PARAMS, "argument question is required")
         return
     context = str(args.get("context", ""))
-    model = str(args.get("model") or DEFAULT_MODEL)
+    model = str(args.get("model") or chosen_model())
     _reply(mid, _opinion_content(question, context, model))
 
 

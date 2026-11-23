@@ -15,9 +15,10 @@ Endpoints:
   POST /save            {"config": …}       → overwrite ~/.config/retainer/config.toml.
   POST /save-rigor      {"project","rigor"} → [rigor] into a project ONLY from the allowlist.
   POST /pause           → toggle kill-switch ~/.retainer/conveyor.off (autonomy pause).
-  GET  /key-status      → {"deepseek": "set"|"environment"|"missing"} — never the key itself.
-  POST /save-key        {"key": …} → ~/.config/retainer/deepseek_key, mode 600.
-  POST /delete-key      → remove that file.
+  GET  /key-status      → {"gitea"|"gitlab"|"github"|"deepseek": "set"|"environment"|"missing"}
+                          — never a key itself.
+  POST /save-key        {"name", "key"} → that key's fixed file in ~/.config/retainer/, mode 600.
+  POST /delete-key      {"name"} → remove that file.
 
 The key routes and the origin check live in the neighbour `settings_key.py`; the allowlist, a
 project's config path and its tracker links in the neighbour `settings_projects.py`.

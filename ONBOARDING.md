@@ -48,8 +48,8 @@ The tracker is offered too. When no tracker answers, the check gives three ways 
   running as services, your first user, the tracker token in `~/.config/retainer/gitea_token` and the web
   password in `~/.config/retainer/gitea_password` (both readable only by you, never shown), and a runner
   registered under your user, so it serves every project of yours;
-- **a GitLab you already have** — its address and the path to a file holding its token go on the settings
-  page, `/retainer:settings`; GitLab itself is not installed;
+- **a GitLab you already have** — its address and its token go on the settings page,
+  `/retainer:settings`; GitLab itself is not installed;
 - **no tracker** — step 4b.
 
 A tracker that already answers is shown with its address, and nothing is installed over it.
@@ -77,9 +77,11 @@ Details and rollback of the old manual wiring — `docs/guard.md`.
 ## 3. Global settings (once)
 - Assemble `~/.config/retainer/config.toml` on the **settings page** — open it with the command
   `bin/retainer-settings.sh` (or `/retainer:settings` from the agent; like `/usage`): the page
-  `retainer-settings.html` (tracker, secret paths, autonomy); paste the config with the key in your own terminal.
+  `retainer-settings.html` (tracker, keys, second opinion, autonomy); "Save" writes the config, and each key is
+  pasted into its own field there.
 - A project's checks `[rigor]` are on the same page, below the project picker (`bin/retainer-settings.sh rigor` opens it there).
-- Secrets are files (`chmod 600`, outside git); the config holds only PATHS.
+- Keys are files under `~/.config/retainer/` (`chmod 600`, outside git), written by the page; the config names
+  no key and no path to one.
 
 ## 4. Connect a project
 Two paths, and which one you are on is decided by the tracker: the automated task lifecycle speaks

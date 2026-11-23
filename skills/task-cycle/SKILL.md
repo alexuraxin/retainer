@@ -45,6 +45,12 @@ autonomy level does not govern tools — except in an autonomous run, where revi
 unconditionally. Triggers: code_reviewer — before commit; plan_checker — before code;
 tester — after UI/page edits; second_opinion — an important or irreversible step.
 
+**Which model a role runs on is a setting, read at every role call:**
+`${CLAUDE_PLUGIN_ROOT}/bin/retainer-role-model.sh <code_reviewer|plan_checker|merge_checker|tester|doc_updater>`
+→ a model name: pass it as the call's `model` · `inherit`: pass no `model`, the role runs on the
+session's · exit 3 (the setting holds no model): call without `model` and say in the report that the
+setting is broken. This is an instruction to you, not a hook — nothing else passes the model.
+
 **Read `references/intake-and-triggers.md` before planning** — the typical triggers, and the
 skill triggers the four codes do not cover ([[complexity-budget]], [[diagnosing]],
 [[frontend-taste]], [[graph-first]]): which of them a machine holds and which only that file holds.

@@ -226,6 +226,18 @@ matter of taste, do not clutter the report with it.
 If all is clean — first list WHAT you checked and why you consider it safe. "Approved" without a
 breakdown is useless.
 
+**Cross-model read — a section of its own, after your findings.** Pipe the diff you reviewed into
+`${CLAUDE_PLUGIN_ROOT}/bin/retainer-cross-review.sh`, run FROM the reviewed repository
+(`cd <that repository> && git diff <base>...<head> | …`): the command reads the switch of the
+repository it runs in, so a diff of another tree piped from here would go out under this one's choice.
+Copy its first line into the report as is. The command alone decides whether the diff leaves the
+machine: with the `review_cross_model` setting off it sends nothing and says so, and you do not
+send the diff to an outside model any other way. When it printed another model's findings, list
+each one separately from yours, marked **adopted** (you read the code and the breakage is real —
+it then also goes into your findings) or **rejected** (with the reason from the code). Its verdict is
+a hypothesis: none of its findings blocks by itself. When it printed `did not run`, keep that line —
+it tells the author the read was asked for and did not happen.
+
 **An empty approval — do not give one.** An approval is empty when it:
 - retells the task or the PR description instead of the diff;
 - praises without a `[file:line]`;

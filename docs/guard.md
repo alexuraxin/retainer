@@ -18,6 +18,15 @@ The guard judges only `Bash`. File edits (`Edit`, `Write`) are closed by the har
 guard. A rule in `~/.claude/settings.json` must use `Edit(//full/path)` or `Edit(~/path)`: a single leading
 slash points inside `~/.claude/` and closes nothing, and `Write(...)` rules are ignored.
 
+The harness judges a relative path in a Bash command from the session's directory, not from a `cd`
+earlier in the same command. `hooks/cd_paths.py` spells such paths from the `cd` target before that
+judgment, so a rule over `app/pyproject.toml` also holds for `cd app && sed -i … pyproject.toml`, and
+a write to a stand is no longer refused as a write to the session's tree. It goes by the directory
+the text names: a command it cannot read whole (a comment, a backslash, command substitution, a
+subshell, a background `&`, a shell keyword, `eval` and the like) keeps the old judgment, and a `cd`
+it cannot follow or a command it does not know (a brace group, an alias that may `cd`) ends the
+rewriting at that step.
+
 ## Where protection ends
 
 - **A rule names a path, not a repository.** A second working tree (`git worktree add`) or a clone

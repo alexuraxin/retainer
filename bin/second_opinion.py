@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import socket
 import sys
 from pathlib import Path
@@ -39,6 +40,11 @@ ENDPOINT = "https://api.deepseek.com/v1/chat/completions"
 _HEADER = "=== SECOND OPINION (DeepSeek {model}, a DIFFERENT model) — a hypothesis, verify ==="
 _SOURCE = "second model · {model}"
 DEFAULT_MODEL = "deepseek-reasoner"
+# The models the settings page offers; its choice is the flat `second_opinion_model` key of the
+# global config. A value outside this list is not sent: the default is.
+MODELS = (DEFAULT_MODEL, "deepseek-chat")
+_MODEL_LINE = re.compile(r"^[ \t]*second_opinion_model[ \t]*=[ \t]*[\"']?([\w.-]+)", re.MULTILINE)
+_FIRST_TABLE = re.compile(r"^[ \t]*\[", re.MULTILINE)
 # The wait threshold is per model CLASS, not one for all. A reasoning model spends most of its time
 # on
 # reasoning tokens BEFORE the first answer character: on a trivial question with 20 KB of context
@@ -73,6 +79,8 @@ _TIMEOUTS = (TimeoutError, socket.timeout)
 # does
 # not turn a finding into "clean" and does not skip a step, it affects only repeatability.
 _TEMPERATURE = os.environ.get("RETAINER_SO_TEMPERATURE", "")
+# A soft message: a second opinion is not a blocker, so a failure is returned as text.
+_SOFT = "⚠ Second opinion: {0} Skip it — an extra check on top of code review, not a blocker."
 
 
 def _key() -> str:
@@ -89,14 +97,19 @@ def _key() -> str:
         return ""
 
 
-def _soft_msg(msg: str) -> str:
-    """Soft message (a second opinion is not a blocker).
-
-    Return as a string, do not print, do not fail.
-    """
-    return (
-        f"⚠ Second opinion: {msg} Skip it — an extra check on top of code review, not a blocker."
+def chosen_model() -> str:
+    """The model picked on the settings page, read from the global config; else the default."""
+    config = os.environ.get("RETAINER_CONFIG") or str(
+        Path.home() / ".config" / "retainer" / "config.toml"
     )
+    try:
+        text = Path(config).read_text(encoding="utf-8")
+    except OSError:
+        return DEFAULT_MODEL
+    # Flat keys stand before the first table; a key of that name inside a table is someone else's.
+    found = _MODEL_LINE.search(_FIRST_TABLE.split(text, maxsplit=1)[0])
+    picked = found.group(1) if found else ""
+    return picked if picked in MODELS else DEFAULT_MODEL
 
 
 def _post(payload: bytes, key: str, waited: int) -> dict[str, Any]:
@@ -175,7 +188,7 @@ def second_opinion(
     """
     key = _key()
     if not key:
-        return _soft_msg(
+        return _SOFT.format(
             "no DeepSeek key (env DEEPSEEK_API_KEY or ~/.config/retainer/deepseek_key).",
         )
     waited = _TIMEOUT_REASONER if _REASONER_MARK in model.lower() else _TIMEOUT_CHAT
@@ -192,19 +205,19 @@ def second_opinion(
     try:
         answer = _post(json.dumps(body).encode("utf-8"), key, waited)
     except error.HTTPError as err:
-        return _soft_msg(f"DeepSeek returned HTTP {err.code}.")
+        return _SOFT.format(f"DeepSeek returned HTTP {err.code}.")
     except _NET_ERRORS as err:
-        return _soft_msg(_failure_text(err, model, waited))
+        return _SOFT.format(_failure_text(err, model, waited))
     said = _delivered(answer, model)
     if not said:
-        return _soft_msg("DeepSeek returned nothing.")
+        return _SOFT.format("DeepSeek returned nothing.")
     return said
 
 
 def main() -> None:
     """CLI: question from argv, context from stdin, the second opinion on stdout."""
     args = list(sys.argv[1:])
-    model = DEFAULT_MODEL
+    model = chosen_model()
     if "--model" in args:
         idx = args.index("--model")
         if idx + 1 < len(args):

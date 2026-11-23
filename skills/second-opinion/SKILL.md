@@ -32,7 +32,7 @@ Bash-command construction — Claude calls it itself.
 **CLI** (always works, without MCP):
 ```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/second_opinion.py" "a concrete question" <<< "relevant context (diff/plan/finding)"
-# default model deepseek-reasoner; for a fast one — --model deepseek-chat
+# default model: the one picked on the settings page (deepseek-reasoner unless changed); --model overrides
 ```
 - **Question** — concrete ("is this seam drawn correctly?", "what am I missing in this refactor?").
 - **Context** — the target chunk (diff, plan, a contested finding), NOT the whole repository.

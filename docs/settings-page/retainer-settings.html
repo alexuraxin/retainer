@@ -46,6 +46,22 @@
   h1 { font-size: clamp(28px, 4.4vw, 40px); line-height: 1.06; margin: 0; letter-spacing: -.02em; text-wrap: balance; font-weight: 680; }
   .lede { color: var(--muted); max-width: 60ch; margin: 14px 0 0; font-size: 15.5px; text-wrap: pretty; }
 
+  /* ── section index: stays at the top; wraps on a wide screen, scrolls sideways on a narrow one ── */
+  .toc {
+    position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 4px 22px;
+    margin: 24px calc(-1 * clamp(16px, 4vw, 48px)) 0; padding: 10px clamp(16px, 4vw, 48px);
+    background: var(--ground); border-bottom: 1px solid var(--line);
+  }
+  @media (max-width: 760px) { .toc { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } }
+  .toc::-webkit-scrollbar { display: none; }
+  .toc-group { display: flex; align-items: center; gap: 2px; flex: none; }
+  .toc a { font-size: 13px; color: var(--muted); text-decoration: none; padding: 5px 10px; border-radius: 999px; white-space: nowrap; transition: background .2s, color .2s; }
+  .toc a:hover { background: var(--surface); color: var(--ink); }
+  .toc a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .toc a.toc-layer { font-family: var(--mono); font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
+  .toc a.on { background: var(--accent-soft); color: var(--ink); }
+  .layer, .layer section[id], .band { scroll-margin-top: 104px; }
+
   /* ── the two layers and the band between them ── */
   .layer { margin-top: 40px; }
   .layer-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; padding-bottom: 12px; border-bottom: 2px solid var(--ink); }
@@ -155,7 +171,7 @@
   .stack-off { opacity: .62; }
 
   /* ── aside: config preview ── */
-  aside { position: sticky; top: 20px; }
+  aside { position: sticky; top: 104px; }
   .console { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; }
   .console .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 10px; padding: 11px 14px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
   .console .bar .path { font-family: var(--mono); font-size: 12px; color: var(--muted); white-space: nowrap; }
@@ -198,13 +214,34 @@
     </div>
   </header>
 
+  <!-- SECTION INDEX: stays in view; each link jumps to its section -->
+  <nav class="toc" aria-label="Sections">
+    <div class="toc-group">
+      <a class="toc-layer" href="#common">For all projects</a>
+      <a href="#s-tracker">Task tracker</a>
+      <a href="#s-keys">Keys</a>
+      <a href="#s-second-opinion">Second opinion</a>
+      <a href="#s-autonomy">Autonomy</a>
+      <a href="#s-flow">Git flow by step</a>
+      <a href="#s-tools">When to call tools</a>
+      <a href="#s-auto-continue">Auto-continue</a>
+      <a href="#s-connected">What is connected</a>
+    </div>
+    <div class="toc-group">
+      <a class="toc-layer" href="#project">For one project</a>
+      <a href="#s-base">Base</a>
+      <a href="#s-extra">Extra checks</a>
+      <a href="#s-stack">Stack</a>
+    </div>
+  </nav>
+
   <!-- ═════════════ LAYER 1: COMMON TO ALL PROJECTS ═════════════ -->
   <section class="layer" id="common">
     <div class="layer-head"><h2 class="layer-title">For all projects</h2><p class="layer-note">One file in your home folder; every project reads it.</p></div>
     <div class="grid">
       <div class="col">
         <!-- TRACKER -->
-        <section>
+        <section id="s-tracker">
           <div class="sec-head"><h2>Task tracker</h2><span class="note">where tasks and incidents go</span></div>
           <div class="card">
             <div class="field">
@@ -227,6 +264,13 @@
               <div class="hint">A GitLab you already have, for example https://gitlab.com. Leave it empty if you have none. /retainer:install checks that it answers.</div>
             </div>
           </div>
+          <div class="card">
+            <div class="field">
+              <div class="key"><span>GitHub address</span> <span class="keymono">github_url</span> <span class="badge live">works</span></div>
+              <input id="github_url" value="" spellcheck="false">
+              <div class="hint">Where the showcase is pushed, and where a project with its remote on GitHub lives. Empty means https://github.com. The showcase push sends the GitHub token to this host only.</div>
+            </div>
+          </div>
           <div class="card info">
             <div class="key"><span>Tasks by project</span> <span id="tasks-badge" class="badge dead">…</span></div>
             <div class="what" id="tasks-what">Each project's task list in its own tracker, and the tasks its sessions have taken. Loading the list…</div>
@@ -234,53 +278,79 @@
           </div>
         </section>
 
-        <!-- SECRETS -->
-        <section>
-          <div class="sec-head"><h2>Secrets</h2><span class="note">a path to a file, never the key itself</span></div>
+        <!-- KEYS (a value goes to the server, never into the config text) -->
+        <section id="s-keys">
+          <div class="sec-head"><h2>Keys</h2><span class="note">tracker and repository tokens, never shown back</span></div>
+          <div class="card info" id="keys-legacy" hidden><div class="what"><span>Your config still names a file a key lives in. Move it first, in a terminal:</span> <code>retainer-install.sh --install keys</code><span>. Saving this page drops that line, and nothing would read the key there any more.</span></div></div>
           <div class="card">
             <div class="field">
-              <div class="key"><span>Gitea token</span> <span class="keymono">gitea_token_path</span> <span class="badge live">works</span></div>
-              <input id="gitea_token_path" value="~/.config/retainer/gitea_token" spellcheck="false">
-              <div class="hint">The file holding the tracker token. The token is looked for in the environment first, then in this file, then in the standard place.</div>
+              <div class="key"><span>Gitea tracker token</span> <span id="key-badge-gitea" class="badge dead">…</span></div>
+              <input id="key-input-gitea" type="password" autocomplete="off" spellcheck="false" aria-label="Gitea tracker token">
+              <div class="seg-row" style="margin-top:10px">
+                <div class="hint" id="key-hint-gitea">Tasks, pull requests and merges on your tracker.</div>
+                <span style="display:flex; gap:8px">
+                  <button class="copy" id="key-save-gitea" type="button">Save key</button>
+                  <button class="copy" id="key-remove-gitea" type="button" disabled>Remove</button>
+                </span>
+              </div>
             </div>
           </div>
           <div class="card">
             <div class="field">
-              <div class="key"><span>GitLab token</span> <span class="keymono">gitlab_token_path</span> <span class="badge live">works</span></div>
-              <input id="gitlab_token_path" value="~/.config/retainer/gitlab_token" spellcheck="false">
-              <div class="hint">The file holding the GitLab token. It is used only for a project whose remote is on the GitLab address above and which names no token of its own.</div>
+              <div class="key"><span>GitLab token</span> <span id="key-badge-gitlab" class="badge dead">…</span></div>
+              <input id="key-input-gitlab" type="password" autocomplete="off" spellcheck="false" aria-label="GitLab token">
+              <div class="seg-row" style="margin-top:10px">
+                <div class="hint" id="key-hint-gitlab">Used only for a project whose remote is on the GitLab address above and which names no token of its own.</div>
+                <span style="display:flex; gap:8px">
+                  <button class="copy" id="key-save-gitlab" type="button">Save key</button>
+                  <button class="copy" id="key-remove-gitlab" type="button" disabled>Remove</button>
+                </span>
+              </div>
             </div>
           </div>
           <div class="card">
             <div class="field">
-              <div class="key"><span>DeepSeek key</span> <span class="keymono">deepseek_key_path</span> <span class="badge dead">not used yet</span></div>
-              <input id="deepseek_key_path" value="~/.config/retainer/deepseek_key" spellcheck="false">
-              <div class="hint">The file holding the key for the second opinion. Not used yet: the key is always taken from the standard place, so changing this changes nothing.</div>
+              <div class="key"><span>GitHub token</span> <span id="key-badge-github" class="badge dead">…</span></div>
+              <input id="key-input-github" type="password" autocomplete="off" spellcheck="false" aria-label="GitHub token">
+              <div class="seg-row" style="margin-top:10px">
+                <div class="hint" id="key-hint-github">Pushes the showcase, and serves a project whose remote is on the GitHub address above.</div>
+                <span style="display:flex; gap:8px">
+                  <button class="copy" id="key-save-github" type="button">Save key</button>
+                  <button class="copy" id="key-remove-github" type="button" disabled>Remove</button>
+                </span>
+              </div>
             </div>
           </div>
+          <p class="aside-note"><span>Each key is stored in its own file under</span> <code>~/.config/retainer/</code><span>, readable only by your user. Paste a key and save it; the page never shows a saved key again.</span></p>
         </section>
 
         <!-- SECOND OPINION (the key value goes to the server, never into the config text) -->
-        <section>
+        <section id="s-second-opinion">
           <div class="sec-head"><h2>Second opinion</h2><span class="note">another model checks risky steps</span></div>
           <div class="card">
-            <div class="field">
-              <div class="key"><span>DeepSeek key</span> <span id="key-badge" class="badge dead">…</span></div>
-              <input id="deepseek-key-input" type="password" autocomplete="off" spellcheck="false" aria-label="DeepSeek key">
+            <div class="seg-row">
+              <div><div class="key"><span>Model</span> <span class="keymono">second_opinion_model</span> <span class="badge live">works</span></div><div class="what">A DeepSeek model, asked before an important or irreversible step. The reasoning one thinks for minutes; the chat one answers in seconds.</div></div>
+              <div class="segmented" role="radiogroup" aria-label="second_opinion_model">
+                <label><input type="radio" name="second_opinion_model" value="deepseek-reasoner" checked><span>deepseek-reasoner</span></label>
+                <label><input type="radio" name="second_opinion_model" value="deepseek-chat"><span>deepseek-chat</span></label>
+              </div>
+            </div>
+            <div class="field sep">
+              <div class="key"><span>DeepSeek key</span> <span id="key-badge-deepseek" class="badge dead">…</span></div>
+              <input id="key-input-deepseek" type="password" autocomplete="off" spellcheck="false" aria-label="DeepSeek key">
               <div class="seg-row" style="margin-top:10px">
-                <div class="hint" id="key-hint">Paste the key and save. The page never shows it again.</div>
+                <div class="hint" id="key-hint-deepseek">Optional: everything else works without it. Stored like the keys above.</div>
                 <span style="display:flex; gap:8px">
-                  <button class="copy" id="key-save" type="button">Save key</button>
-                  <button class="copy" id="key-remove" type="button" disabled>Remove</button>
+                  <button class="copy" id="key-save-deepseek" type="button">Save key</button>
+                  <button class="copy" id="key-remove-deepseek" type="button" disabled>Remove</button>
                 </span>
               </div>
-              <div class="hint"><span>Stored in</span> <code>~/.config/retainer/deepseek_key</code><span>, readable only by your user. Optional: everything else works without it.</span></div>
             </div>
           </div>
         </section>
 
         <!-- AUTONOMY -->
-        <section>
+        <section id="s-autonomy">
           <div class="sec-head"><h2>Autonomy</h2><span class="note">how far the agent goes on its own</span></div>
           <div class="card">
             <div class="seg-row">
@@ -302,7 +372,7 @@
         </section>
 
         <!-- GIT FLOW BY STEP (flow_*) -->
-        <section>
+        <section id="s-flow">
           <div class="sec-head"><h2>Git flow by step</h2><span class="note">issue · branch · commit · PR · merge · cleanup</span></div>
           <div class="card">
             <div class="what"><b>off</b> <span>— I do not do it ·</span> <b>ask</b> <span>— I propose, wait for "ok" ·</span> <b>auto</b> <span>— I do it myself. If you leave a step alone, it follows "Autonomy" above; clicking the chosen value again clears it and returns the step there. The "Ask you" and "Confirm understanding" rows are not git steps: the question itself is the subject of the step, so the positions are labelled with words.</span></div>
@@ -374,7 +444,7 @@
         </section>
 
         <!-- TOOL-CALL RULES -->
-        <section>
+        <section id="s-tools">
           <div class="sec-head"><h2>When to call tools</h2><span class="note">review, plan check, browser test, second opinion</span></div>
           <div class="card">
             <div class="what"><b>off</b> <span>— not used ·</span> <b>ask</b> <span>— I propose and wait for "ok" ·</span> <b>auto</b> <span>— I call it myself when needed.</span></div>
@@ -430,11 +500,60 @@
               <div class="mnote" data-tool="tester" data-ask-becomes="off"><span class="keymono">tool_tester</span> <span>"ask" works as "off": the browser test is skipped</span></div>
               <div class="mnote" data-tool="second_opinion" data-ask-becomes="off"><span class="keymono">tool_second_opinion</span> <span>"ask" works as "off": no second opinion is requested</span></div>
             </div>
+            <div class="what sep"><b>Which model a role runs on.</b> <span>Nothing picked — the session's model. Click the picked one again to go back to it. A recommendation: the skill passes the model at the role call, nothing forces it.</span></div>
+            <div id="role-models" class="rows">
+              <div class="seg-row">
+                <div><div class="key"><span>Code reviewer</span> <span class="keymono">role_model_code_reviewer</span></div></div>
+                <div class="segmented" role="radiogroup" aria-label="role_model_code_reviewer">
+                  <label><input type="radio" name="role_model_code_reviewer" value="sonnet"><span>sonnet</span></label>
+                  <label><input type="radio" name="role_model_code_reviewer" value="opus"><span>opus</span></label>
+                  <label><input type="radio" name="role_model_code_reviewer" value="haiku"><span>haiku</span></label>
+                  <label><input type="radio" name="role_model_code_reviewer" value="fable"><span>fable</span></label>
+                </div>
+              </div>
+              <div class="seg-row">
+                <div><div class="key"><span>Plan check</span> <span class="keymono">role_model_plan_checker</span></div></div>
+                <div class="segmented" role="radiogroup" aria-label="role_model_plan_checker">
+                  <label><input type="radio" name="role_model_plan_checker" value="sonnet"><span>sonnet</span></label>
+                  <label><input type="radio" name="role_model_plan_checker" value="opus"><span>opus</span></label>
+                  <label><input type="radio" name="role_model_plan_checker" value="haiku"><span>haiku</span></label>
+                  <label><input type="radio" name="role_model_plan_checker" value="fable"><span>fable</span></label>
+                </div>
+              </div>
+              <div class="seg-row">
+                <div><div class="key"><span>Merge check</span> <span class="keymono">role_model_merge_checker</span></div></div>
+                <div class="segmented" role="radiogroup" aria-label="role_model_merge_checker">
+                  <label><input type="radio" name="role_model_merge_checker" value="sonnet"><span>sonnet</span></label>
+                  <label><input type="radio" name="role_model_merge_checker" value="opus"><span>opus</span></label>
+                  <label><input type="radio" name="role_model_merge_checker" value="haiku"><span>haiku</span></label>
+                  <label><input type="radio" name="role_model_merge_checker" value="fable"><span>fable</span></label>
+                </div>
+              </div>
+              <div class="seg-row">
+                <div><div class="key"><span>Tester</span> <span class="keymono">role_model_tester</span></div></div>
+                <div class="segmented" role="radiogroup" aria-label="role_model_tester">
+                  <label><input type="radio" name="role_model_tester" value="sonnet"><span>sonnet</span></label>
+                  <label><input type="radio" name="role_model_tester" value="opus"><span>opus</span></label>
+                  <label><input type="radio" name="role_model_tester" value="haiku"><span>haiku</span></label>
+                  <label><input type="radio" name="role_model_tester" value="fable"><span>fable</span></label>
+                </div>
+              </div>
+              <div class="seg-row">
+                <div><div class="key"><span>Document update</span> <span class="keymono">role_model_doc_updater</span></div></div>
+                <div class="segmented" role="radiogroup" aria-label="role_model_doc_updater">
+                  <label><input type="radio" name="role_model_doc_updater" value="sonnet"><span>sonnet</span></label>
+                  <label><input type="radio" name="role_model_doc_updater" value="opus"><span>opus</span></label>
+                  <label><input type="radio" name="role_model_doc_updater" value="haiku"><span>haiku</span></label>
+                  <label><input type="radio" name="role_model_doc_updater" value="fable"><span>fable</span></label>
+                </div>
+              </div>
+            </div>
+            <div class="what sep"><b>Review by another vendor</b> <span>is switched on per project, not here: the code reviewer then also sends the diff to the second-opinion model and lists its findings apart from its own. Off until the project's own config says</span> <code>review_cross_model = "on"</code><span>; with no key the review says the read did not run.</span></div>
           </div>
         </section>
 
         <!-- AUTONOMOUS RUNS (status + pause) -->
-        <section>
+        <section id="s-auto-continue">
           <div class="sec-head"><h2>Auto-continue</h2><span class="note">picks the work back up without you</span></div>
           <div class="card">
             <div class="seg-row">
@@ -446,7 +565,7 @@
         </section>
 
         <!-- INTEGRATIONS (status — where what lives) -->
-        <section>
+        <section id="s-connected">
           <div class="sec-head"><h2>What is connected</h2><span class="note">lives outside this file</span></div>
           <div class="card info"><div class="key">graphify</div><div class="what">Builds a knowledge graph of code and docs. Installed once, works in every project.</div></div>
           <div class="card info"><div class="key"><span>Managed projects</span> <span id="repos-badge" class="badge dead">…</span></div><div class="what" id="repos-what">The projects the agent looks after; they are the ones you can pick below. Loading the list…</div></div>
@@ -464,7 +583,7 @@
           </div>
           <pre id="out"></pre>
         </div>
-        <p class="aside-note"><b>"Save"</b> <span>writes the file at once, through a local server that runs only on this computer. Opened the page as a plain file? Then there is no server: press "copy" and paste the text into the file yourself. Secrets are stored as paths to files, never as values.</span></p>
+        <p class="aside-note"><b>"Save"</b> <span>writes the file at once, through a local server that runs only on this computer. Opened the page as a plain file? Then there is no server: press "copy" and paste the text into the file yourself. Keys never go into this file: they are saved in the Keys section.</span></p>
       </aside>
     </div>
   </section>
@@ -501,7 +620,7 @@
         </section>
 
         <!-- BASELINE -->
-        <section>
+        <section id="s-base">
           <div class="sec-head"><h2>Base</h2><span class="note">always on, cannot be turned off</span></div>
           <div class="card locked">
             <div class="key">strict gate</div>
@@ -517,7 +636,7 @@
         </section>
 
         <!-- RIGOR -->
-        <section>
+        <section id="s-extra">
           <div class="sec-head"><h2>Extra checks</h2><span class="note">on top of the base; switching one off never goes below it</span></div>
 
           <div class="card">
@@ -678,7 +797,7 @@
         </section>
 
         <!-- STACK -->
-        <section>
+        <section id="s-stack">
           <div class="sec-head"><h2>Stack</h2><span class="note">turn on for the project's language</span></div>
 
           <div class="card" data-stack>
@@ -742,15 +861,29 @@
       "GitLab address": "Адрес GitLab",
       "A GitLab you already have, for example https://gitlab.com. Leave it empty if you have none. /retainer:install checks that it answers.": "GitLab, который у тебя уже есть, например https://gitlab.com. Оставь пустым, если его нет. /retainer:install проверит, что он отвечает.",
       "GitLab token": "Токен GitLab",
-      "The file holding the GitLab token. It is used only for a project whose remote is on the GitLab address above and which names no token of its own.": "Файл с токеном GitLab. Он берётся только для проекта, чей remote лежит на адресе GitLab выше и у которого нет своего токена.",
-      "Secrets": "Секреты",
-      "a path to a file, never the key itself": "путь к файлу, а не сам ключ",
+      "GitHub address": "Адрес GitHub",
+      "Where the showcase is pushed, and where a project with its remote on GitHub lives. Empty means https://github.com. The showcase push sends the GitHub token to this host only.": "Куда публикуется витрина и где живёт проект, чей remote на GitHub. Пусто — значит https://github.com. Публикация витрины отправляет токен GitHub только на этот хост.",
+      "Keys": "Ключи",
+      "tracker and repository tokens, never shown back": "токены трекеров и репозиториев, обратно не показываются",
+      "Gitea tracker token": "Токен трекера Gitea",
+      "GitHub token": "Токен GitHub",
+      "Your config still names a file a key lives in. Move it first, in a terminal:": "Твой конфиг всё ещё называет файл, где лежит ключ. Сначала перенеси его, в терминале:",
+      ". Saving this page drops that line, and nothing would read the key there any more.": ". Сохранение этой страницы убирает эту строку, и ключ там больше никто не прочтёт.",
+      "Tasks, pull requests and merges on your tracker.": "Задачи, пул-реквесты и мержи в твоём трекере.",
+      "Used only for a project whose remote is on the GitLab address above and which names no token of its own.": "Берётся только для проекта, чей remote лежит на адресе GitLab выше и у которого нет своего токена.",
+      "Pushes the showcase, and serves a project whose remote is on the GitHub address above.": "Публикует витрину и обслуживает проект, чей remote лежит на адресе GitHub выше.",
+      "Optional: everything else works without it. Stored like the keys above.": "Необязательно: всё остальное работает и без него. Хранится так же, как ключи выше.",
       "another model checks risky steps": "другая модель проверяет рискованные шаги",
-      "Paste the key and save. The page never shows it again.": "Вставь ключ и сохрани. Страница больше его не покажет.",
+      "Model": "Модель",
+      "A DeepSeek model, asked before an important or irreversible step. The reasoning one thinks for minutes; the chat one answers in seconds.": "Модель DeepSeek, её спрашивают перед важным или необратимым шагом. Рассуждающая думает минуты, чатовая отвечает за секунды.",
+      "deepseek-reasoner": "deepseek-reasoner",
+      "deepseek-chat": "deepseek-chat",
+      "Each key is stored in its own file under": "Каждый ключ хранится в своём файле в",
+      ", readable only by your user. Paste a key and save it; the page never shows a saved key again.": ", читать его может только твой пользователь. Вставь ключ и сохрани; сохранённый ключ страница больше не покажет.",
+      "The token comes from GITEA_TOKEN in the environment; it wins over the file.": "Токен берётся из GITEA_TOKEN в окружении; он важнее файла.",
+      "The token comes from GITHUB_TOKEN in the environment; it wins over the file.": "Токен берётся из GITHUB_TOKEN в окружении; он важнее файла.",
       "Save key": "Сохранить ключ",
       "Remove": "Удалить",
-      "Stored in": "Хранится в",
-      ", readable only by your user. Optional: everything else works without it.": ", читать его может только твой пользователь. Необязательно: всё остальное работает и без него.",
       "set": "задан",
       "set in the environment": "задан в окружении",
       "not set": "не задан",
@@ -759,11 +892,7 @@
       "Not saved: the key is empty, too long or holds spaces.": "Не сохранено: ключ пустой, слишком длинный или с пробелами.",
       "Not saved: the server could not write the key.": "Не сохранено: сервер не смог записать ключ.",
       "The key comes from DEEPSEEK_API_KEY in the environment; it wins over the file.": "Ключ берётся из DEEPSEEK_API_KEY в окружении; он важнее файла.",
-      "Gitea token": "Токен Gitea",
-      "The file holding the tracker token. The token is looked for in the environment first, then in this file, then in the standard place.": "Файл с токеном трекера. Токен ищется сначала в окружении, потом в этом файле, потом в стандартном месте.",
       "DeepSeek key": "Ключ DeepSeek",
-      "not used yet": "пока не используется",
-      "The file holding the key for the second opinion. Not used yet: the key is always taken from the standard place, so changing this changes nothing.": "Файл с ключом для второго мнения. Пока не используется: ключ всегда берётся из стандартного места, поэтому правка здесь ничего не меняет.",
       "Autonomy": "Автономность",
       "how far the agent goes on its own": "насколько далеко агент идёт сам",
       "How much of the work the agent does without asking: tasks, branches, commits, pull requests, merge.": "Сколько работы агент делает, не спрашивая: задачи, ветки, коммиты, пул-реквесты, мерж.",
@@ -826,6 +955,17 @@
       "Opens changed pages in a real browser and clicks through them. A recommendation: nothing stops the work if it is skipped.": "Открывает изменённые страницы в настоящем браузере и прокликивает их. Рекомендация: если пропустить, работу ничто не остановит.",
       "Second opinion": "Второе мнение",
       "Asks another model before an important or irreversible step. A recommendation: nothing stops the work if it is skipped.": "Спрашивает другую модель перед важным или необратимым шагом. Рекомендация: если пропустить, работу ничто не остановит.",
+      "Which model a role runs on.": "На какой модели работает роль.",
+      "Nothing picked — the session's model. Click the picked one again to go back to it. A recommendation: the skill passes the model at the role call, nothing forces it.": "Ничего не выбрано — модель сессии. Повторный клик по выбранной возвращает к ней. Рекомендация: модель передаёт скилл при вызове роли, ничто этого не заставляет.",
+      "sonnet": "sonnet",
+      "opus": "opus",
+      "haiku": "haiku",
+      "fable": "fable",
+      "Merge check": "Проверка перед мержем",
+      "Document update": "Обновление документов",
+      "Review by another vendor": "Ревью моделью другого вендора",
+      "is switched on per project, not here: the code reviewer then also sends the diff to the second-opinion model and lists its findings apart from its own. Off until the project's own config says": "включается в каждом проекте отдельно, не здесь: тогда код-ревьюер дополнительно отправляет дифф модели второго мнения и перечисляет её находки отдельно от своих. Выключено, пока в собственном конфиге проекта не написано",
+      "; with no key the review says the read did not run.": "; без ключа ревью пишет, что чтение не состоялось.",
       "In a marathon": "В марафоне",
       "nobody is there to answer \"ask\", so it turns into a decision:": "отвечать на «ask» некому, поэтому он превращается в решение:",
       "review always runs, whatever is chosen above": "ревью идёт всегда, что бы ни было выбрано выше",
@@ -847,7 +987,7 @@
       "copy": "копировать",
       "Save": "Сохранить",
       "\"Save\"": "«Сохранить»",
-      "writes the file at once, through a local server that runs only on this computer. Opened the page as a plain file? Then there is no server: press \"copy\" and paste the text into the file yourself. Secrets are stored as paths to files, never as values.": "пишет файл сразу, через локальный сервер, который работает только на этом компьютере. Открыл страницу просто как файл? Тогда сервера нет: жми «копировать» и вставь текст в файл сам. Секреты хранятся как пути к файлам, а не как значения.",
+      "writes the file at once, through a local server that runs only on this computer. Opened the page as a plain file? Then there is no server: press \"copy\" and paste the text into the file yourself. Keys never go into this file: they are saved in the Keys section.": "пишет файл сразу, через локальный сервер, который работает только на этом компьютере. Открыл страницу просто как файл? Тогда сервера нет: жми «копировать» и вставь текст в файл сам. Ключи в этот файл не попадают: они сохраняются в разделе «Ключи».",
       "For one project": "Для одного проекта",
       "Pick a project. Its current checks are read first; what you change below is written to that project alone.": "Выбери проект. Сначала читаются его текущие проверки; то, что изменишь ниже, запишется только в этот проект.",
       "— project —": "— проект —",
@@ -1046,7 +1186,9 @@
     function esc(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 
     // ── layer 1: the global config, common to every project ────────────────────────
-    var fields = ["tracker_url", "tracker_repo", "gitlab_url", "gitea_token_path", "gitlab_token_path", "deepseek_key_path"];
+    var fields = ["tracker_url", "tracker_repo", "gitlab_url", "github_url"];
+    // The roles bin/retainer-role-model.sh knows; tests/test_role_model.sh holds the two lists equal.
+    var roleModels = ["role_model_code_reviewer", "role_model_plan_checker", "role_model_merge_checker", "role_model_tester", "role_model_doc_updater"];
     function tomlEsc(s) { return s.replace(/\\/g, "\\\\").replace(/"/g, "\\\""); }
     // What a marathon makes of `ask` is shown only while marathon is the chosen level: outside it the
     // notes describe a state that does not exist.
@@ -1062,6 +1204,8 @@
       });
       var au = document.querySelector('input[name="autonomy"]:checked').value;
       lines.push('<span class="k">' + pad("autonomy_level") + '</span>= <span class="v">"' + au + '"</span>');
+      var som = document.querySelector('input[name="second_opinion_model"]:checked');
+      lines.push('<span class="k">' + pad("second_opinion_model") + '</span>= <span class="v">"' + (som ? som.value : "deepseek-reasoner") + '"</span>');
       var flow = ["flow_issue", "flow_branch", "flow_commit", "flow_pr", "flow_merge", "flow_cleanup", "flow_ask_owner", "flow_confirm_intake"];
       var flowLines = [];
       flow.forEach(function (f) {
@@ -1093,6 +1237,13 @@
         lines.push('<span class="c"># when to call tools (off never · ask propose · auto by itself)</span>');
         toolLines.forEach(function (l) { lines.push(l); });
       }
+      // A role model is written only when one is picked: nothing picked is the session's model.
+      lines.push('');
+      lines.push('<span class="c"># which model a role runs on (unset = the session\'s model)</span>');
+      roleModels.forEach(function (r) {
+        var el = document.querySelector('input[name="' + r + '"]:checked');
+        if (el) lines.push('<span class="k">' + pad(r) + '</span>= <span class="v">"' + el.value + '"</span>');
+      });
       lines.push('');
       lines.push('<span class="c"># per-project checks live in each project\'s own .retainer/config.toml</span>');
       document.getElementById("out").innerHTML = lines.join("\n");
@@ -1104,9 +1255,9 @@
     // on the LAST event of the chain — the one whose target is the input. Listeners are delegated: the
     // input is hidden (opacity:0), mousedown reaches it only when it hits its 13 px in the pill corner.
     // armed is disarmed by any foreign click, so arrow keys in a radio group, the right button and
-    // a release outside the button cannot clear the key. ONLY flow steps are covered: autonomy and
-    // tools have real defaults, and clearing the mark there would break config assembly.
-    var clearable = ["flow_issue", "flow_branch", "flow_commit", "flow_pr", "flow_merge", "flow_cleanup", "flow_ask_owner", "flow_confirm_intake"];
+    // a release outside the button cannot clear the key. ONLY flow steps and role models are covered:
+    // autonomy and tools have real defaults, and clearing the mark there would break config assembly.
+    var clearable = ["flow_issue", "flow_branch", "flow_commit", "flow_pr", "flow_merge", "flow_cleanup", "flow_ask_owner", "flow_confirm_intake", "role_model_code_reviewer", "role_model_plan_checker", "role_model_merge_checker", "role_model_tester", "role_model_doc_updater"];
     var armed = null;
     function segInput(t) {
       var l = t && t.closest && t.closest(".segmented label");
@@ -1166,13 +1317,17 @@
     function loadConfig() {
       fetch("/config").then(function (r) { return r.json(); }).then(function (d) {
         var kv = parseFlat(d.config);
+        // A path to a key from an old config: no field carries it, so Save would drop it unmoved.
+        document.getElementById("keys-legacy").hidden = !/^[ \t]*\w+_(token|key)_path[ \t]*=/m.test(d.config || "");
         fields.forEach(function (k) { if (kv[k] != null) document.getElementById(k).value = kv[k]; });
         if (kv.autonomy_level) setRadio("autonomy", kv.autonomy_level);
+        setRadio("second_opinion_model", kv.second_opinion_model || "deepseek-reasoner");
         ["flow_issue", "flow_branch", "flow_commit", "flow_pr", "flow_merge", "flow_cleanup", "flow_ask_owner", "flow_confirm_intake"]
           .forEach(function (f) { setRadio(f, kv[f]); });
         setRadio("tools_mode", kv.tools_mode || "manual");
         ["tool_code_reviewer", "tool_plan_checker", "tool_tester", "tool_second_opinion"]
           .forEach(function (t) { setRadio(t, kv[t] || "ask"); });
+        roleModels.forEach(function (r) { setRadio(r, kv[r]); });
         render();
       }).catch(function () { render(); });   // no server (file://) → just the defaults
     }
@@ -1200,44 +1355,62 @@
         .then(renderAutonomy).catch(function () { renderAutonomy({ down: true }); });
     });
     var KEY_LABELS = { set: "set", environment: "set in the environment", missing: "not set" };
-    function renderKey(d, note) {
-      live.key = { d: d, note: note };
-      var badge = document.getElementById("key-badge");
-      badge.textContent = tr(KEY_LABELS[d.deepseek] || "not set");
-      badge.className = "badge " + (d.deepseek === "missing" ? "dead" : "live");
-      document.getElementById("key-remove").disabled = d.deepseek !== "set";
-      if (d.deepseek === "environment") note = "The key comes from DEEPSEEK_API_KEY in the environment; it wins over the file.";
-      if (note) document.getElementById("key-hint").textContent = tr(note);
+    var KEY_NAMES = ["gitea", "gitlab", "github", "deepseek"];
+    // A key its readers take from the environment first; GitLab has no variable of its own.
+    var KEY_ENV_NOTES = {
+      gitea: "The token comes from GITEA_TOKEN in the environment; it wins over the file.",
+      github: "The token comes from GITHUB_TOKEN in the environment; it wins over the file.",
+      deepseek: "The key comes from DEEPSEEK_API_KEY in the environment; it wins over the file."
+    };
+    function keyEl(part, name) { return document.getElementById("key-" + part + "-" + name); }
+    // The statuses and each row's last note are kept, so a language switch redraws them translated.
+    function renderKeys(d, name, note) {
+      var notes = (live.key && live.key.notes) || {};
+      if (name && note) { notes[name] = note; }
+      live.key = { d: d, notes: notes };
+      KEY_NAMES.forEach(function (k) {
+        var state = d[k], badge = keyEl("badge", k), hint = notes[k];
+        badge.textContent = tr(KEY_LABELS[state] || "not set");
+        badge.className = "badge " + (state === "set" || state === "environment" ? "live" : "dead");
+        keyEl("remove", k).disabled = state !== "set";
+        if (state === "environment" && KEY_ENV_NOTES[k]) { hint = KEY_ENV_NOTES[k]; }
+        if (hint) { keyEl("hint", k).textContent = tr(hint); }
+      });
     }
     function keyFailed() {
       live.key = false;
-      var badge = document.getElementById("key-badge");
-      badge.textContent = tr("no server"); badge.className = "badge dead";
+      KEY_NAMES.forEach(function (k) {
+        var badge = keyEl("badge", k);
+        badge.textContent = tr("no server"); badge.className = "badge dead";
+      });
     }
     function loadKey() {
       fetch("/key-status").then(function (r) { return r.json(); })
-        .then(function (d) { renderKey(d); }).catch(keyFailed);
+        .then(function (d) { renderKeys(d); }).catch(keyFailed);
     }
-    document.getElementById("key-save").addEventListener("click", function () {
-      var input = document.getElementById("deepseek-key-input");
-      fetch("/save-key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: input.value }) })
-        .then(function (r) {
-          if (!r.ok) {
-            var why = r.status === 400
-              ? "Not saved: the key is empty, too long or holds spaces."
-              : "Not saved: the server could not write the key.";
-            if (live.key) { live.key.note = why; }
-            document.getElementById("key-hint").textContent = tr(why);
-            return null;
-          }
-          input.value = "";
-          return r.json();
-        })
-        .then(function (d) { if (d) renderKey(d, "Saved."); }).catch(keyFailed);
-    });
-    document.getElementById("key-remove").addEventListener("click", function () {
-      fetch("/delete-key", { method: "POST", body: "{}" }).then(function (r) { return r.json(); })
-        .then(function (d) { renderKey(d, "Removed."); }).catch(keyFailed);
+    KEY_NAMES.forEach(function (k) {
+      keyEl("save", k).addEventListener("click", function () {
+        var input = keyEl("input", k);
+        fetch("/save-key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: k, key: input.value }) })
+          .then(function (r) {
+            if (!r.ok) {
+              var why = r.status === 400
+                ? "Not saved: the key is empty, too long or holds spaces."
+                : "Not saved: the server could not write the key.";
+              if (live.key) { live.key.notes[k] = why; }
+              keyEl("hint", k).textContent = tr(why);
+              return null;
+            }
+            input.value = "";
+            return r.json();
+          })
+          .then(function (d) { if (d) renderKeys(d, k, "Saved."); }).catch(keyFailed);
+      });
+      keyEl("remove", k).addEventListener("click", function () {
+        fetch("/delete-key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: k }) })
+          .then(function (r) { return r.json(); })
+          .then(function (d) { renderKeys(d, k, "Removed."); }).catch(keyFailed);
+      });
     });
     function renderProjects(list) {
       live.projects = list;
@@ -1526,10 +1699,22 @@
         renderRigor();
         if (live.autonomy) { renderAutonomy(live.autonomy); }
         if (live.projects !== null) { renderProjects(live.projects); renderTasks(live.projects); }
-        if (live.key) { renderKey(live.key.d, live.key.note); } else if (live.key === false) { keyFailed(); }
+        if (live.key) { renderKeys(live.key.d); } else if (live.key === false) { keyFailed(); }
         setPstate(live.pstate);
         setPlaceholder(live.placeholder);
       });
+    }
+    if (typeof IntersectionObserver !== "undefined") {
+      var tocLinks = document.querySelectorAll(".toc a");
+      var inView = new IntersectionObserver(function (entries) {
+        entries.forEach(function (e) {
+          if (!e.isIntersecting) { return; }
+          for (var t = 0; t < tocLinks.length; t++) {
+            tocLinks[t].classList.toggle("on", tocLinks[t].getAttribute("href") === "#" + e.target.id);
+          }
+        });
+      }, { rootMargin: "-110px 0px -60% 0px" });
+      document.querySelectorAll(".layer section[id], #project").forEach(function (el) { inView.observe(el); });
     }
     applyLang();
     setPlaceholder(live.placeholder);

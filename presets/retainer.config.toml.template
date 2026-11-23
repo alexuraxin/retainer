@@ -70,6 +70,12 @@ guard_egress = false
 # touched. The rule exists because a new dependency is the owner's decision, not the agent's.
 guard_dependency = true
 
+# The code reviewer's extra read by another vendor's model (bin/retainer-cross-review.sh, the second-opinion
+# key). Off by default: this project's diffs leave the machine only when the value is exactly "on". Per project
+# on purpose — it is this project's code that goes out. Independent of tool_second_opinion in the global config.
+# With no key the review report says the read did not run.
+# review_cross_model = "off"
+
 # WHAT THE GUARD PROTECTS — files whose edit WEAKENS a check. Paths from the repo root.
 # Glob (`**`) is supported. A directory protects everything inside.
 protected = [
@@ -89,7 +95,7 @@ protected = [
 # Publishing the showcase with ONE command (bin/retainer-publish.sh). Optional — set it if the project
 # is published to an external mirror. Empty → publish is unavailable. Flat keys go BEFORE the tables below.
 # public_remote      = "https://github.com/<owner>/<repo>.git"  # WHERE to publish (required for publish)
-# github_token_path  = "~/.config/retainer/github_token"        # push token (https; default — global config)
+# The push token is the GitHub key from the settings page; it goes only to the host of github_url.
 # publish_mirror_dir = "~/.cache/retainer/publish/<repo>"       # working clone of the mirror (default — auto by remote)
 
 # RIGOR regulators — on top of the fixed strict baseline (ADR-0002), they do NOT lower it.

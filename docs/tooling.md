@@ -37,9 +37,11 @@ tree is clean, otherwise the run proves the tree, not the head.
 
 There is one cloud run per task — in the `pull_request` context, on a trial merge, and it is the FULL suite: the
 selector (`bin/retainer-ci-scope.sh`) answers its `pull_request_ci` tier with every test.
-The run on the main branch after a merge is the full suite, the nightly one is the full suite plus the verdict-honesty runner
-on top. These are release runs, not task runs: the composition is decided by the selector per event, not by a cutoff in
-the workflow job.
+The run on the main branch after a merge is the full suite unless the merge carries the tree its pull request tested.
+A release pull request (head branch `release-<version>`) runs the release set plus the verdict-honesty runner and the
+showcase export without the model pass; a manual dispatch runs the full suite plus the runner and the same export.
+There is no timer. These are release runs, not task runs: the composition is decided by the selector per event, not by
+a cutoff in the workflow job.
 
 The measurement after which the rule was written down: a wave of two tasks produced 24 full runs and 132 minutes.
 

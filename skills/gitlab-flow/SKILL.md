@@ -115,8 +115,8 @@ The GitLab token is **its own**, from the project environment or a file with `ch
 its `.retainer/PROJECT.md`. Our `retainer_token` does not fit here: its chain is all about Gitea, and
 substituting it means handing our tracker's secret to a foreign host.
 
-When the project names no token of its own, the file at `gitlab_token_path` of the global config
-(set on the settings page) is taken, and only if the host of the project's remote is the host of
+When the project names no token of its own, the file `~/.config/retainer/gitlab_token` (the settings
+page writes it there) is taken, and only if the host of the project's remote is the host of
 `gitlab_url`. A GitLab on any other host gets no token from there.
 
 The header is its own too: the foreign API accepts `PRIVATE-TOKEN: <token>` (or

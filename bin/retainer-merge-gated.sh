@@ -80,8 +80,9 @@ else
   TRACKER="$(cfg tracker_url)"; TRACKER="${TRACKER:-$INSTALLED_TRACKER}"; TRACKER="${TRACKER%/}"
 fi
 API="$TRACKER/api/v1/repos/$REPO"
-TOKEN_PATH="$(cfg gitea_token_path)"; TOKEN_PATH="${TOKEN_PATH/#\~/$HOME_DIR}"
-[ -n "$TOKEN_PATH" ] && [ -r "$TOKEN_PATH" ] || TOKEN_PATH="$HOME_DIR/.config/retainer/gitea_token"
+# The token lies beside the config: for the installed copy that is the fixed place the settings page
+# writes; an uninstalled run under the config seam reads the one beside its test config.
+TOKEN_PATH="${CFG%/*}/gitea_token"
 
 # mktemp -d makes the directory 0700, which keeps the header file below private.
 WORK="$(clean /usr/bin/mktemp -d)" || exit 2

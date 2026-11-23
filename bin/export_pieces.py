@@ -27,8 +27,14 @@ def _read(root: Path, path: Path) -> str | None:
     return path.read_text(encoding="utf-8", errors="replace")
 
 
-def _walk(root: Path) -> list[Path]:
-    """Every path under root, sorted; an unreadable directory raises instead of being skipped."""
+def _walk(root: Path, only: frozenset[str] | None) -> list[Path]:
+    """Every path under root, sorted; an unreadable directory raises instead of being skipped.
+
+    `only` — the relative paths git named, opened by those names rather than matched against a
+    walk: a disk that ignores case or normalization holds them under another spelling.
+    """
+    if only is not None:
+        return sorted(root / name for name in only)
     found: list[Path] = []
     for top, _dirs, names in os.walk(root, onerror=_refuse):
         found.extend(Path(top) / name for name in names)
@@ -73,15 +79,20 @@ def _blocks(name: str, text: str, limit: int) -> list[str]:
     return [_ranged(name, group) for group in _pack(numbered, limit // 2)]
 
 
-def pieces(root: Path, allow: list[str], limit: int) -> list[str]:
+def pieces(
+    root: Path,
+    allow: list[str],
+    limit: int,
+    only: frozenset[str] | None = None,
+) -> list[str]:
     """Question contexts: the known-public line plus blocks packed up to limit, in order.
 
-    An empty tree gives no pieces.
+    `only` — the relative paths to read, None for the whole tree. An empty tree gives no pieces.
     """
     head = "Known public (not a finding): {}".format(", ".join(allow)) if allow else ""
     room = limit - len(head) - 1
     blocks = []
-    for path in _walk(root):
+    for path in _walk(root, only):
         text = _read(root, path)
         if text is not None:
             blocks.extend(_blocks(str(path.relative_to(root)), text, room))

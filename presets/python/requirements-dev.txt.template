@@ -5,10 +5,10 @@
 # shows what the new versions mark. After such a merge, reinstall the local venv from this file.
 # ⛔ Under the guard: weakening the set (removing a tool) goes through the owner's key.
 
-ruff==0.15.22                    # format + lint (rule set — in pyproject)
-flake8==7.3.0                    # host for WPS
-wemake-python-styleguide==1.6.2  # WPS — a strict style baseline (pins flake8/pycodestyle tightly itself)
-mypy==1.20.2                     # types (strict = true)
+ruff==0.17.5                     # format + lint (rule set — in pyproject)
+flake8==7.5.0                    # host for WPS
+wemake-python-styleguide==1.8.1  # WPS — a strict style baseline (pins flake8/pycodestyle tightly itself)
+mypy==2.4.1                      # types (strict = true)
 codespell==2.4.3                 # spelling in code/strings
 dotenv-linter==0.9.0              # environment variable template against the actual file
 deptry==0.25.1                    # a dependency is declared and used (both directions)

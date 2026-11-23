@@ -1,6 +1,6 @@
 ---
 description: "Bring this machine up to what retainer runs on — check what is missing, then install what the person allows."
-argument-hint: "[recommended|pages|ghostrefs|gitea]"
+argument-hint: "[recommended|pages|ghostrefs|gitea|keys]"
 ---
 
 Set up the machine for retainer. Speak to the person in their language; they may be installing developer tools for the first time.
@@ -17,10 +17,12 @@ Set up the machine for retainer. Speak to the person in their language; they may
 
    The TRACKER section says where the agent takes tasks. A `✓` line means a tracker answers: say its address and offer nothing. When it lists three ways on, say what each gives and ask, with the question tool, which one the person wants:
    - **a local Gitea** on this Mac with its CI runner — the `gitea` group in step 3; it needs no password and prints no secret: the web password and the token go into files, mode 600;
-   - **a GitLab they already have** — open `/retainer:settings` and ask them to fill "GitLab address" and "GitLab token" (the path to a file holding the token) there. Never ask for the token in the chat;
+   - **a GitLab they already have** — open `/retainer:settings` and ask them to fill "GitLab address" there and paste the token itself into "GitLab token" under Keys. Never ask for the token in the chat;
    - **no tracker** — nothing to install; issues and merges are by hand, ONBOARDING.md step 4b.
 
-3. Ask which optional groups to install, with the question tool (multi-select). Offer only groups that still have missing tools; `recommended` goes first and is marked recommended. `gitea` is offered only when the person chose the local Gitea above. If `$ARGUMENTS` names groups, use those and skip the question.
+   The KEYS section says which keys are set. A `○` line names a key that is missing: point to `/retainer:settings`, where the person pastes it; never ask for a key in the chat. A `!` line naming a `…_token_path` or `…_key_path` means an old config still names a file a key lives in, and nothing reads that file any more: offer the `keys` group in step 3, which moves the key to its fixed place and drops the line.
+
+3. Ask which optional groups to install, with the question tool (multi-select). Offer only groups that still have missing tools; `recommended` goes first and is marked recommended. `gitea` is offered only when the person chose the local Gitea above; `keys` only when the KEYS section printed a `!` line naming a `…_token_path` or `…_key_path`. If `$ARGUMENTS` names groups, use those and skip the question.
 
 4. Install the chosen groups and show the output:
 

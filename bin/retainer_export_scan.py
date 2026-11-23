@@ -6,9 +6,14 @@ Anything outside them — an internal host, a home path, a person's name, a piec
 config — used to pass the publish gate unnoticed. Here a MODEL looks at the remainder: it judges
 meaning, not form, and so catches what has no pattern in advance.
 
-    retainer_export_scan.py <export dir> [--allow <file>]
+    retainer_export_scan.py <export dir> [--allow <file>] [--stamp <file>]
 
 exit 0 — nothing suspicious found · 1 — found (addresses on stdout) · 2 — the check did not run.
+
+`--stamp` names the baseline record of a publication (`bin/export_baseline.py`): when the published
+head was already judged under the current rules, only the files that differ from it are asked, and
+a clean pass records the export it judged. Without it, or without a usable baseline, every file is
+asked. The first output line names the mode, the verdict line the number of pieces asked.
 
 **Fail-closed by construction.** Model silence, a missing key, a network failure are code 2, not a
 pass: otherwise the check is removed by cutting the network, and publishing an unready tree is
@@ -34,7 +39,9 @@ import os
 import subprocess
 import sys
 from functools import partial
+from itertools import zip_longest
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from export_allow import allow_list
 from export_answer import (
@@ -45,6 +52,7 @@ from export_answer import (
     is_clean,
     rest,
 )
+from export_baseline import approve, scope
 from export_pieces import pieces
 
 HERE = Path(__file__).resolve().parent
@@ -61,6 +69,15 @@ ASK_TIMEOUT = (
 # A string because it goes into argv. Zero narrows the spread of answers, it does not remove it:
 # the second ask confirms a finding. Second opinion has the opposite job: its default is untouched.
 TEMPERATURE = "0"
+# The model is pinned here, not taken from the settings page: the pick there is the agent's
+# everyday default, and a privacy verdict must not move with it.
+MODEL = "deepseek-reasoner"
+USAGE = "usage: retainer_export_scan.py <export dir> [--allow <file>] [--stamp <file>]\n"
+FLAGS = frozenset(("--allow", "--stamp"))
+# Aliases with `| None` exist for the type checker only: evaluated at runtime they fail on 3.9.
+if TYPE_CHECKING:
+    Target = tuple[Path, list[str], Path | None]  # export dir, known-public, baseline stamp
+    Only = frozenset[str] | None  # the relative paths to ask about, None for the whole export
 
 QUESTION = (
     "You are checking the tree BEFORE publication to a public repository. "
@@ -85,7 +102,7 @@ def _ask(question: str, context: str) -> str | None:
     # inherited, so verdict spread cannot be restored by exporting a variable from outside.
     try:
         done = subprocess.run(
-            [sys.executable, asker, question],
+            [sys.executable, asker, "--model", MODEL, question],
             env=dict(os.environ, RETAINER_SO_TEMPERATURE=TEMPERATURE),
             input=context,
             capture_output=True,
@@ -111,25 +128,26 @@ def _ask(question: str, context: str) -> str | None:
     return answer
 
 
-def _target(args: list[str]) -> tuple[Path, list[str]] | None:
-    """Arguments → (export dir, known-public). None — the input is unusable.
+def _target(args: list[str]) -> Target | None:
+    """Arguments → (export dir, known-public, baseline stamp). None — the input is unusable.
 
-    The list is loaded HERE, not in the caller: it is needed twice — as a hint in the question and
-    as
-    a filter on findings — and a second file read would diverge from the first exactly when the
-    list is edited.
+    The list is loaded HERE, not in the caller: it is needed three times — as a hint in the
+    question, as a filter on findings and in the baseline's fingerprint — and a second file read
+    would diverge from the first exactly when the list is edited.
     """
-    if not args:
-        sys.stderr.write("usage: retainer_export_scan.py <export dir> [--allow <file>]\n")
+    # Flags pair with the value after them; an even count is no directory or a flag with no value.
+    pairs = iter(args[1:])
+    named = dict(zip_longest(pairs, pairs))
+    if len(args) % 2 == 0 or not FLAGS.issuperset(named):
+        sys.stderr.write(USAGE)
         return None
     root = Path(args[0])
     if not root.is_dir():
         sys.stderr.write(f"no export directory: {root}\n")
         return None
-    allow_path = root / ".retainer/export-allow.txt"
-    if len(args) > 2 and args[1] == "--allow":
-        allow_path = Path(args[2])
-    return (root, allow_list(allow_path))
+    allow_path = Path(named.get("--allow") or root / ".retainer/export-allow.txt")
+    stamp = named.get("--stamp")
+    return (root, allow_list(allow_path), Path(stamp) if stamp else None)
 
 
 def _judged(context: str, allow: list[str]) -> tuple[str, bool] | None:
@@ -185,20 +203,35 @@ def _ask_all(contexts: list[str], allow: list[str]) -> Outcome | None:
     return kept, dropped
 
 
+def _scan(root: Path, allow: list[str], only: Only) -> tuple[int, int]:
+    """The pass over the files in scope → (exit code, pieces asked)."""
+    contexts = pieces(root, allow, MAX_BYTES, only)
+    if not contexts and only is None:
+        sys.stderr.write("the export has no readable files — nothing to check\n")
+        return BROKEN, 0
+    if not contexts:
+        # A baseline with nothing new to read: no changed file, or only the kinds the pass never
+        # reads (images, archives), which the binary gate in make-public judges.
+        sys.stdout.write("semantic pass — clean ✓ (0 pieces asked: nothing it reads changed)\n")
+        return OK, 0
+    outcome = _ask_all(contexts, allow)
+    if outcome is None:
+        return BROKEN, len(contexts)
+    return _verdict(outcome, len(contexts)), len(contexts)
+
+
 def main() -> int:
-    """CLI: export dir from argv, one question per piece, decision via the exit code."""
+    """CLI: export dir from argv, one question per piece in scope, decision via the exit code."""
     parsed = _target(sys.argv[1:])
     if parsed is None:
         return BROKEN
-    root, allow = parsed
-    contexts = pieces(root, allow, MAX_BYTES)
-    if not contexts:
-        sys.stderr.write("the export has no readable files — nothing to check\n")
-        return BROKEN
-    outcome = _ask_all(contexts, allow)
-    if outcome is None:
-        return BROKEN
-    return _verdict(outcome, len(contexts))
+    only, mode = scope(*parsed)
+    sys.stdout.write(f"semantic pass — mode: {mode}\n")
+    code, asked = _scan(parsed[0], parsed[1], only)
+    # Only a clean verdict is recorded: a finding or a silence must be asked again next time.
+    if code == OK:
+        approve(*parsed, f"{mode}; {asked} pieces asked")
+    return code
 
 
 if __name__ == "__main__":

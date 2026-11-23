@@ -8,7 +8,7 @@
     {
       "name": "retainer",
       "description": "Portable discipline engine: task cycle, gate, project-aware guard, graph-first, Python presets",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "source": "./",
       "author": {
         "name": "Retainer"

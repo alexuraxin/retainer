@@ -1,17 +1,15 @@
 # Global retainer config — put it at ~/.config/retainer/config.toml (owner, in their own terminal).
 # Sits on top of per-project .retainer/. Change here → applies in ALL projects with retainer, no copy-paste.
-# Read by bin/retainer-config.sh (flat keys BEFORE the first [table]). Secrets — only file paths, not values.
+# Read by bin/retainer-config.sh (flat keys BEFORE the first [table]). No keys here, and no paths to them:
+# each key is pasted on the settings page (/retainer:settings) into its fixed file under ~/.config/retainer/.
 
 # Tracker for auto-tasks on discipline incidents and for syncing the bypass journal.
 tracker_url  = "http://localhost:3000"
 tracker_repo = "<owner>/<repo>"               # your tracker's repository; replace before use
-# A GitLab you already have (optional): its address, and below the path to the file with its token.
+# A GitLab you already have (optional); its token is used only for a project on this host.
 # gitlab_url = "https://gitlab.com"
-
-# Paths to secrets (chmod 600, outside git) — NOT the values themselves.
-gitea_token_path   = "~/.config/retainer/gitea_token"
-deepseek_key_path  = "~/.config/retainer/deepseek_key"
-# gitlab_token_path = "~/.config/retainer/gitlab_token"   # used only for a project on gitlab_url's host
+# The GitHub host (optional; empty means https://github.com); the GitHub token goes only to this host.
+# github_url = "https://github.com"
 
 # Agent autonomy level: manual | assisted | auto | marathon.
 #   marathon — a long autonomous run: no step stops, including merge, and the agent asks
@@ -48,6 +46,17 @@ autonomy_level = "assisted"
 # tool_plan_checker   = "ask"    # check the plan before code
 # tool_tester         = "ask"    # browser frontend tester (after UI edits)
 # tool_second_opinion = "ask"    # a second opinion from another model (important/irreversible step)
+
+# Which model a role agent runs on (resolver bin/retainer-role-model.sh): sonnet | opus | haiku | fable.
+# Unset (or "inherit") — the session's model. Any other value is refused, and the role runs on the session's
+# model with the report saying the setting is broken. Passed by the skill instruction at the role call, not a hook.
+# role_model_code_reviewer = "sonnet"
+# role_model_plan_checker  = "sonnet"
+# role_model_merge_checker = "sonnet"
+# role_model_tester        = "sonnet"
+# role_model_doc_updater   = "sonnet"
+# The code reviewer's read by another vendor's model is NOT here: it is per project, review_cross_model in the
+# project's .retainer/config.toml — a global switch would send the diffs of every connected project.
 
 # The registry of managed projects lives SEPARATELY as a plain list of paths:
 #   ~/.config/retainer/managed-repos   — one absolute repo path per line.

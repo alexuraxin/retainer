@@ -139,7 +139,7 @@ for changed in "$@"; do
     hooks/hooks.json)
       add "tests/test_stop_gate.sh"; add "tests/test_guard_wiring.sh"
       add "tests/test_write_advice.sh"; add "tests/test_session_context.sh"
-      add "tests/test_box_smoke.sh"; continue ;;
+      add "tests/test_cd_paths.sh"; add "tests/test_box_smoke.sh"; continue ;;
     # The launcher every hook runs through: its cases live with the installer, and the box smoke runs
     # each declared hook through it.
     hooks/retainer-python)
@@ -183,6 +183,9 @@ for changed in "$@"; do
     # The search-hint branch of the write advisor: its cases live in the advisor's corpus.
     hooks/search_advice.py)
       add "tests/test_write_advice.sh"; continue ;;
+    # The lexer of the relative-path hook: its cases live in the hook's corpus.
+    hooks/cd_paths_lex.py)
+      add "tests/test_cd_paths.sh"; continue ;;
     # Shared seam "where the kit lives": it has no corpus of its own, cases live with the callers. The
     # generic rule would lead to a nonexistent tests/test_dist_subdir.sh and pull nothing, while a
     # contract change alters the verdict of both callers — the showcase build and the version gate.
