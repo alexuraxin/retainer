@@ -19,7 +19,9 @@ inventive, do not give up.**
 1. **A failing test** at the right seam (unit/integration/e2e).
 2. **curl / an HTTP script** against a live dev server.
 3. **A CLI call** on a fixture, diff stdout against a reference.
-4. **A headless browser** (Playwright) — drives the UI, asserts DOM/console/network.
+4. **A headless browser** (Playwright) — drives the UI, asserts DOM/console/network. For motion the
+   loop runs in real time on a cache-busted URL: a virtual-time run, or a stale cached script, stays
+   green on a broken animation.
 5. **A trace replay** — save a real request/payload/log and run it through the code in isolation.
 6. **A throwaway harness** — a minimal slice of the system (one service, mocks) through one function.
 7. **Property / fuzz** — "sometimes wrong" → 1000 random inputs, hunt the failure mode.

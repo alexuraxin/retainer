@@ -18,11 +18,13 @@ the project tree, or pass `-C <project dir>`.
 
 ## Where the graph lives, and why it is never stale
 
-The graph of a project lives in the engine's state home of that project, not in its tree: nothing
-is committed, no gate reads it. Before answering, the command compares a fingerprint of the tree
-(the index, the unstaged diff, the untracked files) with the one the graph was built from, and
+The graph lives in the engine's state home of the project, not in its tree: nothing is committed,
+no gate reads it. Each working tree of the project has its own graph, so two checkouts of one
+repository on different branches never rebuild each other's; the graph of a tree that has been
+removed is deleted by the next query. Before answering, the command compares a fingerprint of the
+tree (the index, the unstaged diff, the untracked files) with the one the graph was built from, and
 rebuilds first when they differ — a few seconds once, then the answer in under a second. The first
-query in a project builds the graph. Closing a task refreshes an existing graph in the background.
+query in a tree builds its graph. Closing a task refreshes an existing graph in the background.
 
 A failed rebuild exits 1 with graphify's own words, and its graph is not used for the answer; the
 next query tries again. No graphify installed — exit 2 and the install command

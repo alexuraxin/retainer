@@ -40,12 +40,19 @@ autonomy_level = "assisted"
 # is unworkable (nobody to wait for), so any ask, written or default, turns by itself into a decision —
 # auto for plan checking, off for heavy and outward-going tools.
 # One pair the marathon decides itself, and the key does not open it: review is always on there — otherwise
-# unreviewed code goes to main by auto-merge.
+# unreviewed code goes to main by auto-merge. The one exception is the light path below, which carries no code.
 # tools_mode          = "manual"
 # tool_code_reviewer  = "ask"    # check the diff before commit
 # tool_plan_checker   = "ask"    # check the plan before code
 # tool_tester         = "ask"    # browser frontend tester (after UI edits)
 # tool_second_opinion = "ask"    # a second opinion from another model (important/irreversible step)
+
+# The light path (bin/retainer-cycle-path.sh): a task whose declared files and diff carry no logic —
+# documents, styles, pictures, translations, templates without tags or scripts — gets no plan check and
+# no review, the marathon included, and the gate does not run its test steps. Logic in the diff, or more
+# changed lines than the threshold below, puts the task back on the full path. The task, the gate's
+# linters, merge-checker and the merge lock stay on both paths.
+# light_max_lines = "100"        # how many changed lines a light change may have
 
 # Which model a role agent runs on (resolver bin/retainer-role-model.sh): sonnet | opus | haiku | fable.
 # Unset (or "inherit") — the session's model. Any other value is refused, and the role runs on the session's

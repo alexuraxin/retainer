@@ -33,6 +33,9 @@ rewriting at that step.
   in another directory holds the same tracked files under another path, and no rule written for
   the main tree covers it. Such a tree is open to edit tools until a rule names its path.
   `bash ~/retainer/bin/retainer-deny-sync.sh <that tree>` shows it red and prints the rule to paste.
+  One set of rules can cover every tree under one parent: `Edit(//<parent>/*/<path>)`, with `*` in
+  place of the tree's name, closes `<path>` in every directory directly under `<parent>` — trees
+  created later included, and any other directory there too.
 - **Git changes protected files without a write.** `checkout`, `pull`, `merge` and `revert` replace
   the content of a protected file, and a commit carries whatever edit lies in the tree, the owner's
   included. The `deny` rules close edit tools, and git is not one. The guard stops `git checkout .`
@@ -42,7 +45,8 @@ rewriting at that step.
   `Edit(//<root>/hooks/*.py)` covers `hooks/guard_discipline.py` but not `hooks/hooks.json`. Not
   counted: a rule that starts with a pattern, holds a bracket class, or names the root with a
   trailing slash (these are listed to check by eye); a bare pattern matching a directory (`h*`,
-  write `h*/**`); a pattern above the root (`//x/repo-*/.retainer/**`).
+  write `h*/**`); a pattern above the root other than that whole-segment star
+  (`//x/repo-*/.retainer/**` is not counted, `//x/*/.retainer/**` is).
 - **Destructive acts are found by a coarse match on the command text.** Spellings outside the list
   pass: combined or abbreviated flags (`git push -df`, `--dele`), `git push --prune`,
   `find … | xargs rm`, `find -exec sh -c 'rm …'`, a verb called by full path (`/usr/bin/find`). A

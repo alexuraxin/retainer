@@ -30,7 +30,8 @@ workflows, the regulation, agent instructions, the guard itself and its config.
   `Edit` rule under the path in the harness registry. The native `deny` does this, not the guard:
   the guard does not judge write tools at all, and whether the two registries agree is checked by
   the gate step `deny_sync`. A rule names a path: a second worktree or a clone of the same
-  repository in another directory is open until a rule names that path. And git is not a write
+  repository in another directory is open until a rule names that path, or a rule
+  `Edit(//<parent>/*/<path>)` names every tree under its parent. And git is not a write
   tool — `checkout`, `pull` or `merge` change a protected file, and a commit carries whatever edit
   lies in the tree.
 - **Bash into the guard's own wiring** — writing to `~/.claude/settings.json`, `~/.claude/hooks` and

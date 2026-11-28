@@ -73,7 +73,7 @@ api(){ curl -s --max-time 15 -H "Authorization: token $TOKEN" "$@"; }
 # (`Closes`/`Fixes`/`Resolves`, any case) are listed here, not guessed one by one.
 pr_close_refs(){
   api "$API/repos/$REPO/pulls/$1" | python3 -c '
-import json, re, sys
+import json, os, re, sys
 
 REF = re.compile(r"\b(?:clos(?:e|es|ed)|fix(?:e[sd])?|resolv(?:e|es|ed))\s+#(\d+)", re.IGNORECASE)
 # Code markup is the only sign that tells a quotation from an instruction: code blocks and inline code
@@ -95,7 +95,47 @@ for num in REF.findall(strip_code(str(pr.get("body") or ""))):
     if num not in seen:
         seen.append(num)
 sys.stdout.write(" ".join(seen))
+# The refs are printed either way, so a refusal can still name the tasks it did not close.
+# 4 = the tracker says unmerged; 5 = the merge state was not read, which is not "merged".
+if os.environ.get("TASK_CLOSE_REQUIRE_MERGED") == "1":
+    if pr.get("merged") is False:
+        sys.exit(4)
+    if pr.get("merged") is not True:
+        sys.exit(5)
 '
+}
+
+# The merged head branch in the repository the command runs from. Removed only when nothing of it would
+# be lost: not checked out in any worktree, and its tip is in the merge commit the tracker names, so
+# every commit on it is in the base. Any other branch is left and named. A squash or rebase merge
+# leaves the branch, as `git branch -d` would. The name comes from head.label: once the server deletes
+# the head branch, head.ref becomes refs/pull/<N>/head. The PR answer was already parsed by the tasks
+# part above, so a failed parse here only means no branch is touched.
+local_branch_cleanup(){
+  local pr ref merge tip wt
+  pr="$(api "$API/repos/$REPO/pulls/$1" | python3 -c '
+import json, sys
+pr = json.load(sys.stdin)
+head = pr.get("head") or {}
+name = str(head.get("label") or "").split(":")[-1] or str(head.get("ref") or "")
+sys.stdout.write("%s %s" % (name, pr.get("merge_commit_sha") or ""))
+')" || return 0
+  ref="${pr% *}"; merge="${pr#* }"
+  tip="$(git rev-parse -q --verify "refs/heads/$ref^{commit}" 2>/dev/null)" || return 0
+  wt="$(git worktree list --porcelain 2>/dev/null | REF="refs/heads/$ref" awk '
+    /^worktree / { path = substr($0, 10) }
+    $0 == "branch " ENVIRON["REF"] { print path; exit }')"
+  if [ -n "$wt" ]; then
+    echo "• local branch $ref left: checked out in $wt — switch to the base, then run this again"
+  elif ! git cat-file -e "$merge^{commit}" 2>/dev/null; then
+    echo "• local branch $ref left: the merge commit '${merge:0:10}' is not in this clone — fast-forward the base, then run this again"
+  elif ! git merge-base --is-ancestor "$tip" "$merge" 2>/dev/null; then
+    echo "• local branch $ref left: it holds commits the merge ${merge:0:10} does not carry"
+  elif git branch -D -q "$ref" >/dev/null 2>&1; then
+    echo "✔ local branch $ref removed: fully merged"
+  else
+    echo "• local branch $ref left: git refused to delete it"
+  fi
 }
 
 # Verification AFTER cleanup: empty means clean, otherwise the text of the discrepancy. Tracker silence is split off with code 3:
@@ -122,17 +162,32 @@ elif left:
 if [ "$PRINT_REFS" = 1 ]; then
   # In this mode the PR number is passed as the second argument without --pr: it is the subject of the query.
   case "$NUM" in ''|*[!0-9]*) usage ;; esac
-  pr_close_refs "$NUM" || exit 1
+  # The merge lock reads these refs BEFORE the merge: a merge requirement exported by a caller must not reach here.
+  TASK_CLOSE_REQUIRE_MERGED='' pr_close_refs "$NUM" || exit 1
   echo
   exit 0
 fi
 
 if [ "$PR_MODE" = 1 ]; then
-  refs="$(pr_close_refs "$PR_NUM")" || {
-    echo "✗ body of PR #$PR_NUM not read — which tasks it closes is unknown"; exit 1; }
+  # Cleanup trusts nothing but the tracker's own word that the PR is merged, never the caller's.
+  refs="$(TASK_CLOSE_REQUIRE_MERGED=1 pr_close_refs "$PR_NUM")"; prc=$?
+  case "$prc" in
+    0) ;;
+    4|5)
+      if [ "$prc" = 4 ]; then echo "✗ PR #$PR_NUM is not merged (merged=false) — no task closed, no label or marker touched"
+      else echo "✗ merge state of PR #$PR_NUM not read — no task closed, no label or marker touched"; fi
+      if [ -n "$refs" ]; then
+        echo "  if the merge commit is already in main while the tracker shows the PR unmerged, close each task:"
+        for ref in $refs; do echo "    $ROOT/bin/retainer-task-close.sh $REPO $ref"; done
+      fi
+      exit 1 ;;
+    *) echo "✗ body of PR #$PR_NUM not read — which tasks it closes is unknown"; exit 1 ;;
+  esac
   if [ -z "$refs" ]; then
-    echo "✗ the body of PR #$PR_NUM has no closing link at all — nothing to clean, and that is suspicious"
+    echo "✗ the body of PR #$PR_NUM has no closing link at all — no task to close, and that is suspicious"
     echo "  either the PR really closes no tasks, or the link was lost when the body was edited"
+    # The PR is merged by now, so its branch goes either way: a `Refs` body closes no task, yet the merge stands.
+    local_branch_cleanup "$PR_NUM"
     exit 1
   fi
   # What exactly was recognised is said aloud, BEFORE acting. A near miss was invisible precisely because the
@@ -151,6 +206,7 @@ if [ "$PR_MODE" = 1 ]; then
       echo "✗ #$ref: state after cleanup not read — nothing to verify with"; rc=1
     fi
   done
+  local_branch_cleanup "$PR_NUM"
   if [ "$rc" = 0 ]; then
     echo "✔ PR #$PR_NUM: post-merge cleanup done and verified (tasks: $total)"
   else

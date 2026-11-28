@@ -57,6 +57,20 @@ skill triggers the four codes do not cover ([[complexity-budget]], [[diagnosing]
 
 ## The cycle
 
+**Light path — the machine picks it, not you.** A change without logic does not pay for the full
+cycle. Ask `${CLAUDE_PLUGIN_ROOT}/bin/retainer-cycle-path.sh` once the task is taken: it answers
+`light` only when the files the task declares AND the diff are documents, styles, pictures,
+translations or templates whose changed lines carry no tag, expression or script, within
+`light_max_lines` changed lines. On `light`: the plan stays in the issue body with no plan-checker
+run (step 2), no code-reviewer round (steps 6 and 7; the `review-sha` record is a self-check), no
+doc-updater unless a working document really changed (step 8), and the gate does not run its test
+steps. What stays: the issue, the gate's linters, merge-checker, the merge lock, and a rendered
+preview (a screenshot) for the owner's acceptance. `retainer-tool-policy.sh` already answers `off`
+for the two roles on this path, the marathon included. Logic in the diff, or more lines than the
+threshold, turns the answer to `full` on the next ask — the task moves to the full cycle from the step
+it is on, starting with the plan check it skipped. A skip "because the diff looks small" with no
+`light` answer is a bypass.
+
 0. **Issue-first** — no code without an issue in the tracker. Every task = an issue (an epic
    decomposes into issues with labels: priority · area · type · impact). Branch off main: `issue-<N>-<slug>`.
    Commits reference `#<N>`. Mechanically (the kit): the commit-msg hook rejects a commit without
@@ -83,7 +97,7 @@ skill triggers the four codes do not cover ([[complexity-budget]], [[diagnosing]
    also goes, the scope check, "same work, or another?", the input→output map, the task format,
    and the rule "A sample for every new kind of code" with project practices.
 2. **plan-checker** — run the plan through the agent before showing the plan to the owner for "ok".
-   Do not skip, even if the plan seems obvious.
+   Do not skip, even if the plan seems obvious — the light path is the one exception, and the machine names it.
    **The "plan checked" signal (advisory):** on a "plan ok" verdict the agent writes `<N>` to the
    path `retainer-state.sh path plan-checked` prints (with the Write tool; where that write is
    refused, a comment on the task with the line `plan-checked: <N>`). The route reads either as the
@@ -115,10 +129,11 @@ skill triggers the four codes do not cover ([[complexity-budget]], [[diagnosing]
 7. **Commit — by the step's gate** (`retainer-flow-policy.sh commit`): `ask` — an explicit "ok" from
    the owner specifically on the commit (approving the plan ≠ approving the commit, two different
    "ok"s); `auto` — you commit yourself, but only on a green run of the subject and a clean
-   code-reviewer; the full run is held by step 9. Autonomy removes the question, not the checks.
+   code-reviewer (on the light path, the green run alone); the full run is held by step 9. Autonomy removes the question, not the checks.
 8. **doc-updater** — update the working documents (epic status, checkboxes) right after the commit,
    do not wait to be reminded. The docs commit follows the already-approved code commit as a
-   separate trail — it needs no separate "ok".
+   separate trail — it needs no separate "ok". On the light path only when a working document
+   really changed.
    **Read `references/review-and-merge.md` before this commit** — it moves the head and voids the
    review verdict, so every head move is batched before the final role run.
 9. **PR → merge** — branch `issue-<N>` → push (`pre-push` runs what the project's gate declares) → Pull Request
@@ -196,12 +211,13 @@ is the portable frame:
   working label on closed ones (`closed-labels`);
 - in `git diff` only the files declared in the plan, or declared as a widening in the issue body
   or a comment on it;
-- code-reviewer with no blocking findings;
+- code-reviewer with no blocking findings (on the light path, see "The cycle", no round runs);
 - migrations created and applied, if models changed;
 - the actual-architecture document updated in the same commit, if facts changed;
 - the code commit passed its gate: on `ask` an explicit owner "ok", on `auto` a green run of the
   subject and a clean code-reviewer (in an autonomous run these are the replacement for the manual
-  "ok", not its removal); the full run holds the code leaving the machine, not each commit.
+  "ok", not its removal; on the light path a green run alone); the full run holds the code leaving
+  the machine, not each commit.
 
 ## Verification before claiming "done"
 

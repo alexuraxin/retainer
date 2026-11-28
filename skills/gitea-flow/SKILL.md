@@ -155,20 +155,29 @@ that:
    owner confirms in the chat, send the merge. Do not reshape the request, do not switch transports;
    while waiting, move on down the list rather than defer the rest of the work until the merge.
    Outside an autonomous run (`merge = off`) the merge is the owner's.
-6. **cleanup** — part of the merge step, not a separate intent. Right after the merge request:
+6. **cleanup** — part of the merge step, not a separate intent. Right after the merge request,
+   in the tree that holds the task branch: `git switch` to main, `git fetch` + `--ff-only`, then
    `${CLAUDE_PLUGIN_ROOT}/bin/retainer-task-close.sh <owner/repo> --pr <PR number>`. The command
    reads the PR body, cleans ALL tasks named in it (`Closes`/`Fixes`/`Resolves`) and verifies the
    result on the same run: an open task or a working label left — `exit 1`, and **the merge step is
-   not closed** until the command gives `exit 0`. The single form `… <owner/repo> <NNN>` remains for
-   tasks closed without a PR and for cleaning a historical tail.
+   not closed** until the cleanup gives `exit 0`. The command acts only on the tracker's own
+   `merged: true`: on a PR the tracker shows unmerged, or whose merge state it could not read, it
+   refuses before touching any task, label or marker, and prints the single form for each task it
+   names. A refused merge is therefore not cleaned — the merge step goes back to the merge. When the
+   merge commit is already in main while the tracker keeps the PR open (a "stuck" PR), run those
+   printed single-form commands: their `exit 0` closes the step. The single form
+   `… <owner/repo> <NNN>` also remains for tasks closed without a PR and for cleaning a historical tail.
 
    Why tied to the merge: `Closes #N` closes the task by the TRACKER's own force, and the state change
    does not touch the labels. The merge is the only point of the cycle where a task closes without
    the participation of whoever must call the command, and cleanup there stayed a promise.
 
-   Then: close the PR (`PATCH state=closed` — the close API the classifier passes; this is also how a
-   "stuck" PR is closed when the merge commit is already in main but Gitea keeps it open),
-   `git fetch` + `--ff-only` main, delete the branch, clear the active-issue marker (`retainer-task-close.sh` does it).
+   Then: close the PR (`PATCH state=closed` — the close API the classifier passes; for a "stuck" PR
+   this comes after the single-form cleanup above). The branches go without a hand: the merge
+   request deletes the head branch on the server, and `retainer-task-close.sh --pr` deletes the
+   local one when its tip is in the merge commit and no worktree has it checked out — which is why
+   main is fast-forwarded and switched to first. A branch it leaves is named with the reason; it also
+   clears the active-issue marker.
 
    **The boundary is honest:** the machine check INSIDE the call — forgetting one task of ten or
    leaving a partial result is no longer possible. You must still call the command; one not called at

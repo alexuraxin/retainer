@@ -36,6 +36,43 @@ with sync_playwright() as p:
 Screenshots go to the scratchpad, viewed with `Read`. Do not infer what is on screen from the
 DOM/logs — see it.
 
+## Motion and a fresh build
+
+Two traps give a green check on a broken page.
+
+**Motion is judged in real time only.** Headless Chrome with `--virtual-time-budget` does not run
+CSS transitions: a screenshot or a `--dump-dom` taken under it shows the end state at any moment, so
+a broken draw-in looks exactly like a working one. Measured: after 2.5 s of virtual time, items with
+`transition: opacity` still read `opacity: 0`. Virtual time is for static DOM only. A transition, an
+animation or a draw-in is driven in Playwright in wall-clock time, with the computed state read at
+several moments: an animation already at its end state at the first sample is red.
+
+**Confirm the page runs the fresh build.** Behind a local static server (`python3 -m http.server`
+and the like) the browser can keep running the old script from its cache after a rebuild; three
+probe rounds once measured stale code this way. Each round loads the URL with `?v=<build>` in a new
+browser context, and before measuring it reads back a marker only the new build carries — a build
+id the build writes into the script, or a string from the edit itself.
+
+```python
+from playwright.sync_api import sync_playwright
+
+BUILD = "<the id the rebuilt script sets, e.g. window.__build>"
+with sync_playwright() as p:
+    browser = p.chromium.launch()
+    page = browser.new_context().new_page()  # a new context: nothing cached from the last round
+    page.goto(f"<base_url>/<path>?v={BUILD}")
+    assert page.evaluate("window.__build") == BUILD, "the page runs a stale build"
+    samples, waited = {}, 0
+    for at in (0, 300, 1500):  # ms of real time after load
+        page.wait_for_timeout(at - waited)
+        waited = at
+        samples[at] = page.evaluate(
+            "[...document.querySelectorAll('<animated selector>')]"
+            ".filter(e => getComputedStyle(e).opacity === '1').length")
+    print(samples)  # red: the end count is already there at 0 ms, the first sample
+    browser.close()
+```
+
 ## Before you start
 
 1. Check that the server answers 200 (`curl -s -o /dev/null -w "%{http_code}" <base_url>/`).

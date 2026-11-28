@@ -27,6 +27,10 @@ gate_command = "bash app/scripts/gate.sh"
 # declaration — the format considers such a file invalid, but here it is read, and you need to know that.
 test_layout = "app/core/tests/test_{stem}.py"
 test_command = ".venv/bin/pytest -q"
+# mutate_paths — what the `mutation_probe` gate step breaks, one construct at a time: a string or a one-line array
+# of paths. Unset or empty — the step is silent. Its tests are the ones test_layout / test_mirror find, run by
+# test_command; with none of the three the engine's layout holds (shell tests under tests/, run by bash).
+# mutate_paths = ["app/core"]
 
 # MIRROR — for projects where tests are laid out as a tree by layers and the test directory carries names that
 # are not in the module name (tests/test_apps/test_<app>/test_<layer>/). The {stem} substitution cannot express such a path:
@@ -122,6 +126,7 @@ prose_lang         = false         # DECLARATION of the code prose language: tru
 prototype_debt     = true          # a prototype marker carries a task number (otherwise the debt is declared and there is nowhere to read what was agreed)
 glossary_terms     = false         # checking terms against the project glossary: enabled by a project decision — on a tree with a live glossary it goes red on already existing broken links
 practices_form     = true          # a practice rule the diff touched carries its address (Sample: <file>:<line>) and date (Distilled: <date>); silent where there is no .retainer/practices.md
+mutation_probe     = false         # mutation probe of the edits under mutate_paths: a test run per mutant, so the project turns it on; silent with no edit under the paths
 django_extras      = false         # djangofmt + manage.py check + makemigrations --check + lintmigrations + services-purity
 js_gate            = false          # node --check + biome lint + node:test (for JS/frontend projects)
 

@@ -39,14 +39,17 @@ acts, secret egress, new dependencies and writes to its own wiring. File edits a
 The Stop hook also prints the next step of the task (`bin/retainer-route.sh`, steps in `hooks/route.rules`).
 With questions off, a turn may stop only on a named ground, `handoff: <code> — <what is blocked>`:
 `destructive`, `owner-key`, `native-deny`, `self-approval`, `boundary` (or `pointless`).
+With questions on, a turn that hands a decision to the owner in prose, without the `AskUserQuestion` tool, is stopped once with a reminder to ask through the tool.
 
 ## The gate
 
 `bash scripts/gate.sh` runs every check: a fast subset on commit, all of it on push and in CI.
+On a diff with no logic (`bin/retainer-cycle-path.sh` answers `light`) the test steps do not run;
+the rest of the gate does.
 Steps: guard probe · `ruff` · `flake8` · `mypy --strict` · `codespell` · `import-linter` · `pytest` with
 coverage. The engine's own steps come from `bin/retainer-gate-steps.sh`.
 
-The code graph is not part of the gate. `bin/retainer-graph.sh explain "<name>"` (or `path "<A>" "<B>"`) answers from a graph kept in the engine's state home, outside the project tree, and rebuilds it first when the code changed; closing a task refreshes it.
+The code graph is not part of the gate. `bin/retainer-graph.sh explain "<name>"` (or `path "<A>" "<B>"`) answers from a graph kept in the engine's state home, outside the project tree, one per working tree so a stand and the live checkout never rebuild each other's, and rebuilds it first when the code changed; closing a task refreshes it.
 
 ## Task commands
 
@@ -54,6 +57,7 @@ The code graph is not part of the gate. `bin/retainer-graph.sh explain "<name>"`
 |---|---|
 | `bin/retainer-ready-check.sh` | the task has a plan, criteria, boundaries and files, and an impact label names who suffers |
 | `bin/retainer-task-start.sh` | label, branch, task marker |
+| `bin/retainer-cycle-path.sh` | the cycle's path: `light` for a change without logic, `full` otherwise |
 | `bin/retainer-usecase-registry.sh` | the project's scenario list |
 | `bin/retainer-merge-ready.sh` | merge lock: checks green, review on this head; published as status `retainer/merge-lock` |
 | `bin/retainer-task-close.sh` | result comment, labels cleared |
@@ -99,6 +103,7 @@ Optional checks per project, in `[rigor]`:
 - `prototype_debt` — a prototype marker has a task number
 - `glossary_terms` — terms are in the glossary
 - `practices_form` — a practice rule has a sample address
+- `mutation_probe` — the project's tests catch a broken edit under `mutate_paths`
 - `secret_scan` — no hardcoded secret
 - `req_trace` — code traces to requirements
 - `guard_registration` — the guard is registered as a hook

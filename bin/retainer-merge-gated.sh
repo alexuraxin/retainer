@@ -169,10 +169,13 @@ if [ "$CHECK" = 1 ]; then
   exit 0
 fi
 
-# head_commit_id pins the checked head: a push after the check makes the server refuse.
+# head_commit_id pins the checked head: a push after the check makes the server refuse. The merged
+# head branch is deleted with the merge, whatever the repository default; the server leaves a fork's
+# head and a protected branch in place.
 code="$(http --max-time "$MERGE_TIMEOUT" -o "$WORK/merge.json" -w '%{http_code}' -X POST \
   -H "Content-Type: application/json" \
-  -d "{\"Do\":\"merge\",\"head_commit_id\":\"$HEAD_SHA\"}" "$API/pulls/$PR/merge")" || code=000
+  -d "{\"Do\":\"merge\",\"head_commit_id\":\"$HEAD_SHA\",\"delete_branch_after_merge\":true}" \
+  "$API/pulls/$PR/merge")" || code=000
 if [ "$code" = "200" ]; then
   echo "merged PR #$PR at ${HEAD_SHA:0:10}"
   exit 0

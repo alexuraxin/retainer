@@ -1,7 +1,7 @@
 {
   "name": "retainer",
   "description": "Portable discipline engine for agent development: task cycle, one-command gate, project-aware guard, graph-first, Python toolchain. One home for the rules — plugs into any project.",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "author": {
     "name": "Retainer"
   },

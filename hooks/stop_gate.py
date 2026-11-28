@@ -15,6 +15,12 @@ There is deliberately NO bypass via an environment variable or a marker file: th
 for itself, and the protection becomes decoration. Only the owner's key lifts it — the same one as
 the guard's.
 
+The tree judged is the one `retainer-task-start.sh` recorded beside the session's task, so the
+route and the edit check describe the task wherever the shell stands — a worktree or a stand while
+the session sits elsewhere. That record is such a marker file, so it may ADD a judged tree and
+never remove one: a cwd holding the session's own edits stays judged, a gone record leaves the cwd
+judged, and the owner's key is read where it was read before the record existed.
+
 Anti-loop is a refusal BUDGET, not a one-shot surrender on `stop_hook_active`: surrender lifts the
 gate exactly when the agent says "done" a second time on red. When the budget is spent the gate
 yields so the session does not jam for good.
@@ -25,6 +31,11 @@ rule in prose. A turn ending in a question or a wait form, with code edits in th
 unless the message declares its ground as `handoff: <code> — <what is blocked>`. It keeps the
 gate's own exemptions (no repository, the owner's key) and its own refusal budget, and it runs
 BEFORE the suite: a refusal must not pay for a full run.
+
+With `ask_owner = auto` the same judge reminds instead of refusing: a turn that hands a decision
+to the owner in prose, unless the question tool was the last tool the turn called, is blocked
+once with the reason "ask it through the tool". No work in the tree is required here: a report
+turn is where owner decisions live.
 """
 
 from __future__ import annotations
@@ -45,6 +56,8 @@ from pathlib import Path
 Names = list[str]
 Scope = tuple[Path, str, Names, Names, Names]
 Event = dict[str, object]
+# Transcript records, one JSON object per line.
+Records = list[dict[str, object]]
 
 HOME = Path(os.environ.get("HOME") or Path.home())
 STATE = HOME / ".cache" / "retainer" / "guard_state"
@@ -218,7 +231,7 @@ HINT = (
     " (with the weight cap `test_mirror_limit`), the run command is `test_command`, the lint"
     " command is `lint_command`; all in `<project>/.retainer/config.toml`, above the first table."
 )
-# ── handoff judge: the executor of `ask_owner = off` ─────────────────────────────────────────
+# ── handoff judge: the refusal of `ask_owner = off`, the reminder of `ask_owner = auto` ───────
 # The regulator has two values and had no machine: the ban on blocking questions lived in prose,
 # so a turn that handed the work back cost nothing. Codes of a LEGITIMATE handoff — the machine
 # form of the exception list the cycle skill carries. A code outside the registry is not a ground.
@@ -251,23 +264,53 @@ HANDOFF_TAIL = 300
 # request: `подтверди` matched `подтвердил`. Whole forms in alternation, never a class:
 # a Cyrillic class behaves differently across the tools this project runs. The boundary is written
 # as a lookaround, not `\b`: a form ending in a dash has no word boundary after it at all.
+# The formal (plural "you") forms are the address the agent actually uses with the owner. Each was
+# taken only where every tail sample of it in the corpus was a handoff; the counts, and the forms
+# left out for false hits, live in the task that added them, for the reason given above.
 WAIT_FORMS = re.compile(
     r"(?<!\w)(?:жду\s+тво\w+|жду\s+[«\"']?ок|жду\s+от\s+тебя|да[ёе]шь\s+[«\"']?ок"
     r"|дай\s+[«\"']?ок|подтверди|как\s+решишь|что\s+выбираешь|тво[йё]\s+выбор"
     r"|тво[ёе]\s+решение|решать\s+тебе|скажи,\s+и|скажешь\s+—"
+    r"|скажите|скажете|жду\s+ваш\w+|жду\s+от\s+вас|подтвердите|поправьте|решать\s+вам"
+    r"|что\s+выбираете|решени\w*\s+(?:\w+\s+)?за\s+вами|с\s+вашего\s+[«\"']?ок"
     r"|waiting\s+for\s+you|let\s+me\s+know|your\s+call|up\s+to\s+you)(?!\w)",
     re.IGNORECASE,
 )
+# The closing line the session-start hook prescribes for a marathon report
+# (`hooks/session_context.py`, `_SAY_LAST`), in exactly that form. It always comes last, so a
+# question above it would fall out of the last line and, with a path line between, out of the
+# tail window too.
+SETTINGS_LINE = re.compile(r"^settings — \S*retainer-settings\.html$")
 # How a legitimate ground is put before the owner, shared by every text naming the handoff form.
 # It names the one excluded code rather than the list, so it cannot drift from HANDOFF_CODES and
 # does not offer a spent `boundary` back. No braces: two of its carriers go through `.format`.
+# It is assembled from parts because the `auto` reminder shares only its middle: the fork sentence
+# is the `off` half of the rule, and under `auto` a fork is asked through the tool as well.
+ASK_TOOL_NAME = "AskUserQuestion"
+ASK_TOOL_HOW = (
+    "ask it in the same turn with the question tool, `AskUserQuestion`, the options listed and the"
+    " recommended one first."
+)
+ASK_FORK_OFF = (
+    " A fork inside the task is not such a ground: it still goes to an `open-question` issue."
+)
 ASK_TOOL = (
-    "A legitimate ground other than `pointless` is a decision the owner makes: ask it in the same"
-    " turn with the question tool, `AskUserQuestion`, the options listed and the recommended one"
-    " first. A fork inside the task is not such a ground: it still goes to an `open-question`"
-    " issue. The handoff line stays in the text for this gate, and it ends the text when the tool"
+    "A legitimate ground other than `pointless` is a decision the owner makes: "
+    + ASK_TOOL_HOW
+    + ASK_FORK_OFF
+    + " The handoff line stays in the text for this gate, and it ends the text when the tool"
     " is unavailable or the question is dismissed. While that question is open, each turn boundary"
     " repeats only the handoff line, with one more line when something changed: no waiting turns."
+)
+# The `auto` reminder: one block per turn, never a wall, so it spends no budget.
+ASKED_IN_PROSE = (
+    "This turn hands a decision to the owner in prose, and `AskUserQuestion` was not the last"
+    " tool it called (ask_owner = auto): a question already answered does not cover a new"
+    " decision, and one inside a report is easy to miss. Put it to the owner now: "
+    + ASK_TOOL_HOW
+    + " A fork inside the task is asked the same way. A report that only names a fork and carries"
+    " on working needs no question. While the question is open, no waiting turns: one line at a"
+    " turn boundary, and only when something changed."
 )
 # The refusal text names the way out, not only the ban: a refusal without one is read as a wall and
 # the next turn repeats the same handoff in other words.
@@ -392,6 +435,7 @@ DONE_FORMS = re.compile(
 )
 
 
+@functools.cache
 def _repo(cwd: Path) -> Path | None:
     """Root of the git tree or None — outside a repository the gate has nothing to check."""
     done = subprocess.run(
@@ -404,22 +448,59 @@ def _repo(cwd: Path) -> Path | None:
 
 
 def _tree(event: Event) -> Path | None:
-    """The repository this turn answers for: the cwd's, else the tree the session took its task in.
+    """The repository this turn answers for: the tree of the session's task, else the cwd's.
 
-    The recorded tree is a fallback for a shell that left every repository; a cwd inside a
-    repository wins.
+    The cwd's repository stays the answer when the record is gone, and when the cwd is another
+    repository that holds this session's own edits.
     """
-    return _tree_of(str(event.get("cwd") or "."), _session(event))
+    named = str(event.get("transcript_path") or "")
+    cwd = str(event.get("cwd") or ".")
+    return _tree_of(cwd, _session(event), named)
 
 
 @functools.cache
-def _tree_of(cwd: str, session: str) -> Path | None:
-    """`_tree` resolved once per invocation: three readers want it, each `_repo` a subprocess."""
-    repo = _repo(Path(cwd))
-    if repo is not None:
-        return repo
-    taken = _state_read(session, ("tree",))
-    return _repo(Path(taken)) if taken else None
+def _tree_of(cwd: str, session: str, transcript: str) -> Path | None:
+    """`_tree` resolved once per invocation: four readers want it, each `_repo` a subprocess."""
+    here = _repo(Path(cwd))
+    taken = _taken_repo(session)
+    if taken is None or here is None or taken == here:
+        return taken or here
+    return here if _mine_of(transcript, cwd, here) else taken
+
+
+def _taken(session: str) -> str:
+    """The tree recorded beside the session's task in work, gone or not; empty with none."""
+    return _state_read(session, ("tree",))
+
+
+@functools.cache
+def _taken_repo(session: str) -> Path | None:
+    """The recorded tree as a repository root; None — no record, or the tree is gone.
+
+    The root must BE the recorded path: a removed worktree whose directory still lies inside
+    another repository would otherwise resolve to that other one.
+    """
+    taken = _taken(session)
+    if not taken:
+        return None
+    repo = _repo(Path(taken))
+    if repo is None or repo.resolve() != Path(taken).resolve():
+        return None
+    return repo
+
+
+def _lifted(event: Event) -> bool:
+    """Is the owner's key down? Read where it always was: the cwd's repository, else the task's."""
+    cwd = Path(str(event.get("cwd") or "."))
+    keyed = _repo(cwd) or _taken_repo(_session(event))
+    return keyed is not None and _is_file(keyed / UNLOCK)
+
+
+def _gone(event: Event) -> str:
+    """The recorded tree of the session's task when it holds no repository; empty otherwise."""
+    session = _session(event)
+    taken = _taken(session)
+    return taken if taken and _taken_repo(session) is None else ""
 
 
 def _session(event: Event) -> str:
@@ -458,10 +539,14 @@ def _mine(event: Event, repo: Path) -> list[str]:
     Files another session or the owner left in the tree are not this turn's work and are not
     judged.
     """
-    changed = _changed(repo)
     named = str(event.get("transcript_path") or "")
-    cwd = str(event.get("cwd") or ".")
-    own = _own(named, cwd, repo) if named else None
+    return _mine_of(named, str(event.get("cwd") or "."), repo)
+
+
+def _mine_of(transcript: str, cwd: str, repo: Path) -> list[str]:
+    """`_mine` from the event's strings, for the tree choice that runs before any event reader."""
+    changed = _changed(repo)
+    own = _own(transcript, cwd, repo) if transcript else None
     if own is None:
         return changed
     return [path for path in changed if path in own]
@@ -1468,7 +1553,7 @@ def _scope(event: Event) -> Scope | None:
     # a way to lift the gate. With the guard the forms diverge — it judges the path's mtime, and a
     # dir under
     # this name opens the key for it; reconciling the forms remains a task.
-    if repo is None or _is_file(repo / UNLOCK):
+    if repo is None or _lifted(event):
         return None
     slot = _slot(event)
     if event.get(REENTRY) and _budget(slot) >= BUDGET_MAX:
@@ -1504,8 +1589,17 @@ def _asks(said: str) -> bool:
     that names an open fork and then goes on working is not a handoff. A `?` inside a token is not
     one either: a tracker link and a pasted regex carry it without asking anything.
     """
-    asked = bool(ASKED.search(_last_line(said)))
-    return asked or bool(WAIT_FORMS.search(said[-HANDOFF_TAIL:]))
+    body = _unsigned(said)
+    asked = bool(ASKED.search(_last_line(body)))
+    return asked or bool(WAIT_FORMS.search(body[-HANDOFF_TAIL:]))
+
+
+def _unsigned(said: str) -> str:
+    """The message without the closing settings line the session-start hook prescribes."""
+    lines = said.rstrip().splitlines()
+    if lines and SETTINGS_LINE.match(lines[-1]):
+        lines.pop()
+    return "\n".join(lines)
 
 
 def _declared(said: str) -> bool:
@@ -1589,18 +1683,81 @@ def _policy(repo: Path) -> str | None:
 
 
 def _handed(event: Event, repo: Path) -> bool:
-    """Did THIS turn hand work out while there is work in the tree or a task in the session?
+    """Did THIS turn hand work out, with no mark from the registry declaring its ground?"""
+    said = str(event.get("last_assistant_message") or "")
+    return bool(said) and _asks(said) and not _grounded(event, repo)
+
+
+def _working(event: Event, repo: Path) -> bool:
+    """Is there work in the tree or a task in the session — the condition of the `off` refusal?
 
     Uncommitted code edits live until the commit. A clean tree is judged too while the session has
     a task of its own: grooming, a plan and a role run leave no edits, and a stop there is a stop.
     With no task the session is between tasks, and a turn that only answers the owner is free.
     """
-    said = str(event.get("last_assistant_message") or "")
-    if not said or not _asks(said) or _grounded(event, repo):
-        return False
     if _code(_mine(event, repo)):
         return True
     return bool(_marker(event, repo, "active-issue"))
+
+
+def _remind(event: Event) -> bool:
+    """The `auto` reminder: was the turn blocked once to put its decision through the tool?
+
+    Silent on a re-entry and when the transcript gives no evidence either way.
+    """
+    if event.get(REENTRY) or _asked_tool(event) is not False:
+        return False
+    return _block(ASKED_IN_PROSE)
+
+
+def _asked_tool(event: Event) -> bool | None:
+    """Is the question tool the last tool this turn called? None — no evidence either way.
+
+    The tool waits for its answer, so a call followed by more work asked something else; only a
+    call nothing followed — a question dismissed and restated in the text — covers the ending.
+    No evidence is no transcript named, or one holding no records at all.
+    """
+    named = str(event.get("transcript_path") or "")
+    records = _records(Path(named)) if named else []
+    if not records:
+        return None
+    calls = [name for record in _turn(records) for name in _tools(record)]
+    return bool(calls) and calls[-1] == ASK_TOOL_NAME
+
+
+def _turn(records: Records) -> Records:
+    """The records after the owner's last message; all of them when there is none."""
+    starts = [index for index, record in enumerate(records) if _prompt(record)]
+    first = starts[-1] + 1 if starts else 0
+    return records[first:]
+
+
+def _prompt(record: dict[str, object]) -> bool:
+    """Does the record open a turn: a user record that is not hook feedback or a tool's answer?
+
+    That is the owner's message, and also a task notification or a compaction summary. A tool's
+    answer is a user record holding only tool results; hook feedback is marked `isMeta`.
+    """
+    if record.get("type") != "user" or record.get("isMeta"):
+        return False
+    message = record.get("message")
+    said = message.get("content") if isinstance(message, dict) else None
+    if isinstance(said, str):
+        return True
+    blocks = said if isinstance(said, list) else []
+    return any(map(_typed, blocks))
+
+
+def _typed(block: object) -> bool:
+    """Is a content block of a user record something other than a tool's answer?"""
+    return isinstance(block, dict) and block.get("type") != "tool_result"
+
+
+def _tools(record: dict[str, object]) -> list[str]:
+    """The names of the tools an assistant record calls, in order; empty for any other record."""
+    blocks = _blocks(record) or []
+    names = [block.get("name") for block in blocks if isinstance(block, dict)]
+    return [str(name) for name in names if name]
 
 
 def _exempt(event: Event, repo: Path) -> bool:
@@ -1609,7 +1766,7 @@ def _exempt(event: Event, repo: Path) -> bool:
     The owner's key lifts this judge as it lifts the whole gate, and a turn that handed nothing out
     is not its business. Both checks are cheap and stand before the resolver subprocess.
     """
-    if _is_file(repo / UNLOCK):
+    if _lifted(event):
         return True
     return not _handed(event, repo)
 
@@ -1617,10 +1774,10 @@ def _exempt(event: Event, repo: Path) -> bool:
 def _handoff(event: Event) -> tuple[bool, str]:
     """The judge of the turn boundary: was the refusal written, and what is there to say besides.
 
-    True — the refusal is on stdout and the turn is over: the suite does not run, and a red run is
-    judged by the next turn. The two exemptions of `_scope` are checked here as well, because the
-    judge stands before it: without a repository the tree state cannot be read at all, and the
-    owner's key lifts the whole gate, this judge included.
+    True — the refusal, or under `auto` the reminder, is on stdout and the turn is over: the suite
+    does not run, and a red run is judged by the next turn. The two exemptions of `_scope` are
+    checked here as well, because the judge stands before it: without a repository the tree state
+    cannot be read at all, and the owner's key lifts the whole gate, this judge included.
     """
     repo = _tree(event)
     if repo is None or _exempt(event, repo):
@@ -1628,17 +1785,31 @@ def _handoff(event: Event) -> tuple[bool, str]:
     policy = _policy(repo)
     if policy is None:
         return (False, BAD_POLICY)
+    if policy == "auto":
+        return (_remind(event), "")
+    return (_forbid(event, repo), "")
+
+
+def _forbid(event: Event, repo: Path) -> bool:
+    """The `off` refusal: was it written? Judged only while there is work, within its budget."""
+    if not _working(event, repo):
+        return False
     slot = HANDOFF_SLOT.format(_slot(event))
     repeat = bool(event.get(REENTRY))
-    if policy != "off" or (repeat and _budget(slot) >= BUDGET_MAX):
-        return (False, "")  # budget spent — yield, else the session jams for good
+    if repeat and _budget(slot) >= BUDGET_MAX:
+        return False  # budget spent — yield, else the session jams for good
     if repeat:
         # Counted on RE-ASKS only: spending it on fresh turns too would make the limit cumulative
         # per session — three refusals anywhere and the judge yields for the rest of it.
         _budget(slot, spend=True)
-    refusal = {"decision": "block", "reason": _refusal(event, repo)}
-    sys.stdout.write(json.dumps(refusal, ensure_ascii=False))
-    return (True, "")
+    return _block(_refusal(event, repo))
+
+
+def _block(reason: str) -> bool:
+    """Write the one block object of this judge to stdout; always True, the turn is over."""
+    block = {"decision": "block", "reason": reason}
+    sys.stdout.write(json.dumps(block, ensure_ascii=False))
+    return True
 
 
 def _refusal(event: Event, repo: Path) -> str:
@@ -1655,6 +1826,15 @@ def _refusal(event: Event, repo: Path) -> str:
 # route is wanted on every boundary that MOVED, and most of all on a clean tree between steps,
 # so it is joined into the text both channels carry; `_fresh` drops it on a repeat.
 ROUTE_SCRIPT = "retainer-route.sh"
+# The task's recorded tree no longer holds a repository: said in front of the route, because the
+# route and the edit check then read the session's directory, which is not where the task lives.
+GONE_NOTE = (
+    "The tree this session took its task in, {}, holds no repository any more: the route and the"
+    " edit check read the session's directory instead. Take the task again with"
+    " retainer-task-start.sh inside the tree where the work goes on, or close it with"
+    " retainer-task-close.sh if it is done."
+)
+GONE_MARK = "gone:"
 ROUTE_SEAM = "RETAINER_ROUTE_"
 ROUTE_HEAD = "route #"
 ROUTE_GATE = " \u00b7 gate "
@@ -1766,14 +1946,23 @@ def _spoken(event: Event) -> tuple[Path | None, str, str]:
     Returned together because several readers want them and each costs a subprocess: the
     standstill judge reads the fingerprint, the route filter reads it too, and the single write
     and the lone path read the route. No route — no fingerprint, and no slot is written for it.
+
+    A gone task tree is said in front of the route. With no route to ride it carries a fingerprint
+    of its own and no repository: the standstill judge does not take it for a step, and the route
+    filter says it once.
     """
     repo = _unlocked(event)
-    if repo is None:
-        return (None, "", "")
-    route = _route(str(repo), _session(event))
-    if not route:
-        return (repo, "", "")
-    return (repo, route, _boundary(repo, route))
+    if repo is None and _tree(event) is not None:
+        return (None, "", "")  # the owner's key lifts everything here, the note included
+    gone = _gone(event)
+    note = GONE_NOTE.format(gone) if gone else ""
+    route = ""
+    if repo is not None:
+        route = _route(str(repo), _session(event))
+    if repo is None or not route:
+        return (None, note, GONE_MARK + gone if gone else "")
+    said = PARAGRAPH.join(part for part in (note, route) if part)
+    return (repo, said, _boundary(repo, route))
 
 
 def _stored(slot: Path) -> tuple[str, str]:
@@ -1914,7 +2103,7 @@ def _unlocked(event: Event) -> Path | None:
     it, while the owner's key is a deliberate lift of everything here.
     """
     repo = _tree(event)
-    if repo is None or _is_file(repo / UNLOCK):
+    if repo is None or _lifted(event):
         return None
     return repo
 

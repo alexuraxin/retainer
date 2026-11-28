@@ -13,7 +13,9 @@
 # (`bin/retainer-merge-ready.sh`); who left the record is not judged, so the role run itself rests on
 # this policy.
 #
-# Two levels, NOT tied to autonomy_level (the single exception is marathon, see the file tail):
+# Two levels, NOT tied to autonomy_level (the single exception is marathon, see the file tail).
+# Above both stands the light path of the active task: plan check and review are `off` there,
+# the marathon included (see the file tail).
 #   tools_mode (global mode): always_ask -> all ask · always_auto -> all auto · manual (default) -> per tool.
 #     Either global mode leaves a tool whose tool_<name> is `off` switched off: off is a prohibition,
 #     and a global mode sets how active the tools are, not what is forbidden.
@@ -61,4 +63,15 @@ if [ "$(retainer_cfg autonomy_level assisted)" = marathon ]; then
     *)             [ "$RESOLVED" = ask ] && RESOLVED=off ;;    # tester/second_opinion -- heavy and outbound
   esac
 fi
+
+# The light path -- the one tie to the change itself, and it outranks the marathon. A task whose
+# declared files and whose diff carry no logic (bin/retainer-cycle-path.sh) gets no plan check and
+# no review. Logic in the diff turns the answer back to `full` on the next call. The classifier is asked for these two
+# tools only, so every other answer pays neither git nor the tracker. A classifier that is missing or
+# fails answers nothing, and the resolved value stands.
+case "$TOOL" in
+  plan_checker|code_reviewer)
+    CYCLE="${RETAINER_CYCLE_PATH_SH:-$ROOT/bin/retainer-cycle-path.sh}"
+    [ "$(bash "$CYCLE" 2>/dev/null | sed -n 1p)" = light ] && RESOLVED=off ;;
+esac
 printf '%s\n' "$RESOLVED"

@@ -47,7 +47,9 @@ different things and do not conflict.
 
 - No hover → a background shift/slight scale/translate.
 - No active/pressed → `scale(0.98)`/`translateY(1px)`.
-- Instant transitions → 200–300ms on interactive elements.
+- Instant transitions → 200–300ms on interactive elements. Check a transition in a real-time
+  browser: a headless virtual-time screenshot shows its end state whether it runs or not (see the
+  `tester` agent).
 - No focus ring → a visible focus (accessibility, not optional).
 - Spinners → skeleton loaders in the shape of the layout.
 - An empty state → a composed "getting started", not emptiness.

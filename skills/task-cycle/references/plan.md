@@ -45,8 +45,9 @@ rest of the rules the core names here.
      3. a different subject, small, in a file this task already edits AND no task labelled `ready`
         or `in-progress` declares — fix it now and declare it the same way. Which carrier HOLDS
         that declaration depends on the file: the scope check reads module-level names in `.py` and
-        `.sh` outside `tests/`, `presets/` and `docs/`, so a widening by document, preset, skeleton
-        or test is held by the merge gate role alone. A file another working task declares is not
+        `.sh` files outside `tests/` and `presets/`, code under `docs/` included, and names the
+        excluded ones it skipped. A widening by document, preset, skeleton or test is held by the
+        merge gate role alone. A file another working task declares is not
         this way even when your diff already touches it — that is the next one.
      4. a different subject, in a file declared by a task labelled `ready` or `in-progress` — a
         comment into that task, where its executor reads.

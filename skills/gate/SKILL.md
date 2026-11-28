@@ -56,7 +56,8 @@ when the edits are done.
 An intermediate "done" is not proven by the full run: it is proven by a targeted run of the subject
 (the cost of a full run per hypothesis is named in "When NOT to apply"). What launches the full run
 and where the mutation probe lives is known to the project regulation; the step list — the gate
-script, as said above.
+script, as said above. A project that turns on the `mutation_probe` gate step gets the probe in the gate
+itself, over the paths it names in `mutate_paths`.
 
 ## When NOT to apply
 

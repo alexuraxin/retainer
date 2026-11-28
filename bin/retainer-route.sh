@@ -139,6 +139,16 @@ remote_read(){  # sets RSTATE = absent|even|ahead|several, and PHASE_BRANCH to t
     { name = $2; sub(/^refs\/heads\//, "", name) }
     name == "issue-" n || index(name, "issue-" n "-") == 1 { print $1, name }')"
   [ -n "$rows" ] || return 0
+  # A merged branch is not a candidate: its tip differs from the base head yet is already in the base,
+  # as the remote-tracking base of this clone holds it. An object this clone lacks proves nothing, so
+  # the row stays. Dropped only when a choice remains; all merged is still the named gap below.
+  local live
+  live="$(printf '%s\n' "$rows" | while read -r sha name; do
+    [ "$sha" != "$bsha" ] && git -C "$TOP" merge-base --is-ancestor "$sha" "refs/remotes/$REMOTE/$BASE" 2>/dev/null \
+      && continue
+    printf '%s %s\n' "$sha" "$name"
+  done)"
+  [ -n "$live" ] && rows="$live"
   if [ "$(printf '%s\n' "$rows" | wc -l | tr -d ' ')" -gt 1 ]; then
     # Which of two branches is live cannot be told from refs: an old one may be merged and its name
     # burnt. The route names them and does not guess.
@@ -150,6 +160,20 @@ remote_read(){  # sets RSTATE = absent|even|ahead|several, and PHASE_BRANCH to t
   # The stand's commits are not in this tree, so they cannot be counted: a head that differs from
   # the base head is work pushed.
   if [ "${rows%% *}" = "$bsha" ]; then RSTATE=even; else RSTATE=ahead; fi
+}
+
+# THE LIGHT PATH. A task whose declared files and diff carry no logic (bin/retainer-cycle-path.sh)
+# takes no plan check and no review, so both steps read green on it: otherwise the walk would send the
+# session to plan-checker on every turn. Asked once per run, and only when the walk reaches one of
+# the two steps without another green answer.
+LIGHT=""
+light_path(){  # -> 0 when the task is on the light path
+  if [ -z "$LIGHT" ]; then
+    LIGHT=no
+    [ "$(bash "${RETAINER_ROUTE_CYCLE_SH:-$HERE/retainer-cycle-path.sh}" "$TOP" 2>/dev/null | sed -n 1p)" = light ] \
+      && LIGHT=yes
+  fi
+  [ "$LIGHT" = yes ]
 }
 
 # THE PLAN VERDICT ALSO LIVES ON THE TASK. The local marker sits under `.retainer/`, which the
@@ -328,7 +352,7 @@ state_of(){
     issue)
       [ -n "$NUM" ] && STATE_OUT=green || STATE_OUT=open ;;
     plan)
-      { { [ -n "$CHECKED" ] && [ "$CHECKED" = "$NUM" ]; } || plan_comment; } \
+      { { [ -n "$CHECKED" ] && [ "$CHECKED" = "$NUM" ]; } || plan_comment || light_path; } \
         && STATE_OUT=green || STATE_OUT=open ;;
     branch|code|commit|push)
       if [ "$LOCAL_TASK" = 0 ]; then
@@ -351,6 +375,7 @@ state_of(){
     review)
       phase_read
       if [ "$PHASE" = unknown ]; then STATE_OUT=unknown; return 0; fi
+      if light_path; then STATE_OUT=green; return 0; fi
       labelled review-clean
       case "$?" in
         0) STATE_OUT=green ;;
@@ -382,7 +407,8 @@ gate_of(){  # gate_of <gate field> -> the word the resolver returned, or `-`, or
   local out
   case "$1" in
     flow:*) out="$(bash "$HERE/retainer-flow-policy.sh" "${1#flow:}" 2>/dev/null)" ;;
-    tool:*) out="$(bash "$HERE/retainer-tool-policy.sh" "${1#tool:}" 2>/dev/null)" ;;
+    # From the task's own tree: the resolver asks the light-path classifier about the tree it runs in.
+    tool:*) out="$(cd "$TOP" && bash "$HERE/retainer-tool-policy.sh" "${1#tool:}" 2>/dev/null)" ;;
     *)      printf '%s' "-"; return 0 ;;
   esac
   [ -n "$out" ] && printf '%s' "$out" || printf '%s' "not read"

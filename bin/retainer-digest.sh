@@ -58,7 +58,7 @@ import sys, json, os, re
 from collections import Counter
 
 since = sys.argv[1]; top = int(sys.argv[2]); global_log = sys.argv[3]; repos = sys.argv[4:]
-RIGOR = ["hooks_check","guard_registration","doc_links","agent_canon","protected_copy","bypass_alert","hot_context","remote_creds","skills_catalog","dependency_check","deny_sync","doc_claims","runner_labels","complexity_trace","prose_lang","prototype_debt","glossary_terms","practices_form","secret_scan","req_trace","django_extras","js_gate"]
+RIGOR = ["hooks_check","guard_registration","doc_links","agent_canon","protected_copy","bypass_alert","hot_context","remote_creds","skills_catalog","dependency_check","deny_sync","doc_claims","runner_labels","complexity_trace","prose_lang","prototype_debt","glossary_terms","practices_form","mutation_probe","secret_scan","req_trace","django_extras","js_gate"]
 
 SELFGATE = set((os.environ.get("RETAINER_SELFGATE") or "").split())
 SELFGATE_READ = os.environ.get("RETAINER_SELFGATE_READ") == "1"

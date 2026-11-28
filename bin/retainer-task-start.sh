@@ -192,8 +192,10 @@ if [ "$IN_REPO" = 1 ]; then
   [ -z "$held" ] || [ "$held" = "$NUM" ] || echo "⚠ the marker held task #$held — replaced by #$NUM"
   if retainer_marker_set "$top" active-issue "$NUM"; then
     echo "▶ marker active-issue = $NUM (session $(retainer_session))"
-    # The tree beside the task: the stop gate of a session whose shell left every repository judges it.
-    retainer_marker_set "$top" tree "$top" || echo "⚠ the task's tree not recorded — a cwd outside the repository stays unjudged"
+    # The tree beside the task, tied to its number: the stop gate reads the route and the edits here,
+    # wherever the session's shell stands, and only while the slot still holds this task.
+    retainer_marker_set "$top" tree "$(printf '%s\n%s' "$NUM" "$top")" \
+      || echo "⚠ the task's tree not recorded — the stop gate reads the session's directory instead"
     # The tree's dirt at branch creation, for the route. Not on a re-take: the tree then holds the task's work.
     if [ "$CREATED" = 1 ]; then
       { printf '%s\n%s\n' "$NUM" "$top"; git status --porcelain -z -uall 2>/dev/null; } \

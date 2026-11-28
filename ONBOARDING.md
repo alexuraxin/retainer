@@ -163,6 +163,12 @@ issue-first → plan → plan-checker → "ok" → code+tests → gate (green) �
 - No code without an issue. The plan passes the agent BEFORE code. The gate is one command (`bash scripts/gate.sh`) — green is mandatory.
 - Every "wait for you" arrow ("ok", PR, merge) is a setting, not a law: in a long autonomous run
   the agent does not wait for them and writes forks as separate issues. The gate and review are not removed.
+- **A change without logic takes the light path.** When the files a task declares and its diff are
+  documents, styles, pictures, translations or templates with no tag or script in the changed lines,
+  within `light_max_lines` changed lines (100 by default), `<clone>/bin/retainer-cycle-path.sh` answers
+  `light`: plan-checker and code-reviewer do not run and the gate skips its test steps. The issue,
+  the gate's linters, merge-checker and the merge lock stay. Logic in the diff puts the task back on
+  the full cycle.
 - code-reviewer looks for what will BREAK (three axes: spec / goal-adherence+wired / standards), not for a reason to approve.
 - **"Done" is under the gate too.** Besides the commit, a Stop hook holds the check: the tests mapped to the edits
   of the working tree run at the moment the agent ends its turn. Only the owner key removes it.

@@ -8,7 +8,8 @@
 #          graphify, or not inside a git repository.
 #
 # The graph lives in the engine's state home of the project (`retainer-state.sh path graph`), never in the
-# tree: nothing is committed and no gate reads it. Before answering, the command compares a fingerprint
+# tree: nothing is committed and no gate reads it. Each working tree has its own, so a stand on a branch
+# and the live checkout never rebuild each other's. Before answering, the command compares a fingerprint
 # of the tree with the one the graph was built from and rebuilds first when they differ, so an answer
 # never describes code that is no longer there. The fingerprint is written only after a successful build:
 # a failed one is retried by the next call, and its graph is not used.
@@ -34,9 +35,13 @@ TREE="$(git -C "$DIR" rev-parse --show-toplevel 2>/dev/null)" || {
   echo "✗ not inside a git repository: $DIR" >&2; exit 2; }
 command -v graphify >/dev/null 2>&1 || {
   echo "✗ graphify is not installed — install it with: uv tool install graphifyy" >&2; exit 2; }
-# defer: one graph per repository slug, so a stand and the live tree of one repository rebuild it in turn, upgrade: rebuild churn seen when working from stands
 HOME_DIR="$("$ROOT/bin/retainer-state.sh" path graph "$TREE")" || exit 1
 mkdir -p "$HOME_DIR" || { echo "✗ cannot create $HOME_DIR" >&2; exit 1; }
+KEY_DIR="${HOME_DIR%/*}"
+GRAPHS="${KEY_DIR%/*}"
+# The record names the tree a graph belongs to; the cleanup below reads it. Written before the cleanup,
+# so the caller's own graph always names a live tree.
+printf '%s\n' "$TREE" > "$KEY_DIR/tree" 2>/dev/null || { echo "✗ cannot write $KEY_DIR/tree" >&2; exit 1; }
 GRAPH="$HOME_DIR/graph.json"
 STAMP="$HOME_DIR/.fingerprint"
 LOCK="$HOME_DIR.lock"
@@ -95,6 +100,24 @@ rebuild(){
   return 1
 }
 
+# A removed stand leaves its graph behind, and nothing else would ever read it. Each call removes the graphs
+# whose recorded tree is no longer a directory, and the empty key directory a close leaves in a project
+# that never asked a graph; one with files but no record is left, since nothing says whose it was. The old
+# graph shared by every tree goes too, unless its lock is held: an engine copy not yet updated still builds there.
+prune(){
+  local key_dir
+  for key_dir in "$GRAPHS"/*/; do
+    key_dir="${key_dir%/}"
+    if [ -f "$key_dir/tree" ]; then
+      [ -d "$(cat "$key_dir/tree")" ] || rm -rf "$key_dir"
+    else
+      rmdir "$key_dir" 2>/dev/null
+    fi
+  done
+  [ -d "${GRAPHS%/*}/graphify-out.lock" ] || rm -rf "${GRAPHS%/*}/graphify-out"
+}
+
+prune
 rebuild || exit 1
 case "$CMD" in
   refresh) exit 0 ;;

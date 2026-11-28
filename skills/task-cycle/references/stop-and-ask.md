@@ -13,7 +13,8 @@ rest of the rules the core names here.
   **Enforced, not advisory:** the Stop gate refuses a turn that ends in a question or in a wait form
   addressed to the owner while code edits lie in the working tree or the session has a task of its
   own — planning and grooming leave the tree clean, and a stop there is still a stop. A session
-  whose shell left every repository is judged in the tree it took its task in. A handoff that IS legitimate
+  that took its task with `retainer-task-start.sh` is judged in that task's tree, wherever its shell
+  stands, unless the shell's own tree holds the session's edits. A handoff that IS legitimate
   declares its ground in the same message, on its own line:
 
       handoff: <code> — <what exactly is blocked>
@@ -41,8 +42,12 @@ for the gate, and it ends the text when the tool is unavailable (a headless run)
 dismissed: the gate reads only the last message. A question left as a paragraph inside a status
 report is not seen as a question. While it is open, each turn boundary repeats only the `handoff:`
 line, with one more line when something changed — no "waiting" message. An empty turn is no answer:
-without the line the standstill judge asks again on the third unchanged boundary. Nothing machine-checks that the tool was called: the
-refusal texts carry this rule, a turn with a correct `handoff:` line passes either way.
+without the line the standstill judge asks again on the third unchanged boundary. Under `auto` the
+Stop gate checks it: a turn that ends by handing a decision over (a question on the last line, or a
+wait form addressed to the owner near the end; the closing settings line does not count) is blocked
+once with a reminder to ask through the tool, unless `AskUserQuestion` was the last tool the turn
+called: the tool waits for its answer, so a question followed by more work asked something else. It needs no edits in the tree and no task. Under `off` the refusal texts carry the
+rule. Under either value a turn with a correct `handoff:` line passes.
 
 The cost of waiting is greater than the cost of a wrong default: a default is fixed by the next task,
 idling is fixed by nothing. What `off` does NOT cancel: the irreversible and destructive (deleting

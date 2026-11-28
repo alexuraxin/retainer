@@ -48,10 +48,17 @@
 # "check by eye": an entry that starts with a pattern (`**/secrets.env`), a bracket class
 # (`[gh]*.py`), and the root written with a trailing slash (an unmeasured form). Two more are not
 # read and stay silent: a bare pattern (`h*`, not `h*/**`) closes only a regular file that exists —
-# a directory or a path not on disk is not taken as closed — and a pattern above the root
+# a directory or a path not on disk is not taken as closed — and a partial pattern above the root
 # (`/x/repo-*/…`) is not matched against the tree. Each errs red, never green.
 # The bound of all of it is the PATH: a rule names one tree, and a second worktree or a clone of
-# the same repository at another path is not covered until a rule names that path.
+# the same repository at another path is not covered until a rule names that path. One pattern
+# above the root IS read, because it was measured: `<parent of the root>/*/<rest>`, a whole-segment
+# `*` in place of the tree's own name, closes `<rest>` in every tree under that parent — so trees
+# created later are closed from birth. Measured with a live harness 2.1.332 by the file on disk:
+# `wt/*/probe.txt`, `wt/*/.retainer/**` and `wt/*/app/scripts/gate.sh` stopped a write in `wt/a/…`
+# and let `wt/probe.txt` and a neighbor path through. What was measured is the `*` head; the
+# `<rest>` is read by the same reader as a rule on the root itself. A partial star (`repo-*`), `?`,
+# a star in a higher segment and `**` above the root were not measured and stay unread.
 # `set -f` here is not hygiene but the subject: lists are iterated unquoted, and without it the shell
 # expands `.claude/**` against the working tree. Files on disk would be compared instead of what
 # the registries say — the same config would give a different verdict on an empty directory.
@@ -199,13 +206,16 @@ deny_addr() {  # deny_addr <rule entry> <registry: home|project> → address or 
 # on the machine.
 # Where an address lies against THIS tree: a path from its root; `**` for the root itself or for a
 # literal directory above it (`<ancestor>` or `<ancestor>/**` — a directory target closes what is
-# nested); nothing, with code 1, for another tree. A pattern above the root (`/x/repo-*/…`) is not
-# read: which trees it names is not derived here, and the step stays red on them.
+# nested); nothing, with code 1, for another tree. Of the patterns above the root only the measured
+# one is read (see the header): `<parent>/*/<rest>`, the parent and the star compared LITERALLY —
+# quoted, the `*` matches only a `*` in the rule, so `repo-*` stays unread and the step red on it.
 tree_own() {  # tree_own <address> → path from the tree root, `**`, or nothing
   local addr="$1" anc
   case "$addr" in
     "$HERE_ABS"/*) printf '%s' "${addr#"$HERE_ABS"/}"; return 0 ;;
     "$HERE_LOG"/*) printf '%s' "${addr#"$HERE_LOG"/}"; return 0 ;;
+    "${HERE_ABS%/*}/*/"*) printf '%s' "${addr#"${HERE_ABS%/*}/*/"}"; return 0 ;;
+    "${HERE_LOG%/*}/*/"*) printf '%s' "${addr#"${HERE_LOG%/*}/*/"}"; return 0 ;;
   esac
   anc="$(rule_norm "$addr")"; anc="${anc%/\*\*}"
   [ -n "$anc" ] || return 1

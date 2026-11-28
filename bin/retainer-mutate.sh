@@ -1,10 +1,17 @@
 #!/usr/bin/env bash
 # retainer: mutation probe of a task's edits — the strength of tests, not suite greenness.
 #
-#   retainer-mutate.sh [--base <ref>] [--max <N>]
+#   retainer-mutate.sh [--base <ref>] [--max <N>] [--scoped]
 # exit 0 — all mutants killed (or nothing to mutate, and that is said aloud)
 #      1 — surviving mutants exist
-#      2 — usage / not a git repo / no base for the diff
+#      2 — usage / not a git repo / no base for the diff / a project setting that does not read
+#      3 — --scoped, and no edit lies under `mutate_paths`
+#
+# Which tests guard an edit, and how one runs, the project has already said for the stop hook:
+# `test_layout` or `test_mirror`, and `test_command` (the test path is appended). The probe asks the
+# stop hook's own reader, so the two never disagree about one project. A project that declares none
+# of the three keeps the engine's layout: shell tests under tests/ that name the edited file, run by bash.
+# `mutate_paths` (a string or a one-line array, flat like the keys above) is what --scoped mutates.
 #
 # A green suite proves the code does not crash. That a test guards ANYTHING is proven only by mutation:
 # break the edit one piece at a time and see whether anything goes red. A surviving mutant is a place where
@@ -27,13 +34,15 @@ SELF="$(cd "$(dirname "$0")/.." && pwd)"
 . "$SELF/bin/retainer-config.sh"
 
 BASE=""
+SCOPED=""
 MAX="${RETAINER_MUTATE_MAX:-40}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --base) BASE="${2:-}"; shift 2 || exit 2 ;;
     --max)  MAX="${2:-}"; shift 2 || exit 2 ;;
-    -h|--help) echo "usage: retainer-mutate.sh [--base <ref>] [--max <N>]"; exit 2 ;;
-    *) echo "usage: retainer-mutate.sh [--base <ref>] [--max <N>]" >&2; exit 2 ;;
+    --scoped) SCOPED=1; shift ;;
+    -h|--help) echo "usage: retainer-mutate.sh [--base <ref>] [--max <N>] [--scoped]"; exit 2 ;;
+    *) echo "usage: retainer-mutate.sh [--base <ref>] [--max <N>] [--scoped]" >&2; exit 2 ;;
   esac
 done
 case "$MAX" in ''|*[!0-9]*) echo "--max expects a number" >&2; exit 2 ;; esac
@@ -59,7 +68,7 @@ fi
 [ -n "$BASE" ] || {
   echo "cannot determine the diff base: the repository did not declare a main branch — pass --base"; exit 2; }
 
-TARGET="$TARGET" BASE="$BASE" MAXN="$MAX" TIMEOUT="$TIMEOUT" python3 - <<'PY'
+TARGET="$TARGET" BASE="$BASE" MAXN="$MAX" TIMEOUT="$TIMEOUT" SCOPED="$SCOPED" SELF="$SELF" python3 - <<'PY'
 import ast
 import os
 import re
@@ -72,6 +81,14 @@ ROOT = Path(os.environ["TARGET"]).resolve()
 BASE = os.environ["BASE"]
 MAXN = int(os.environ["MAXN"])
 TEST_TIMEOUT = int(os.environ["TIMEOUT"])
+SCOPED = bool(os.environ["SCOPED"])
+
+sys.path.insert(0, str(Path(os.environ["SELF"]) / "hooks"))
+try:
+    import stop_gate as hook
+except ImportError:
+    print("✗ hooks/stop_gate.py is missing beside the probe — the project's test settings cannot be read")
+    sys.exit(2)
 
 # Mutable extensions. Tests are excluded: mutating a test checks the test of the test, not the strength of a check.
 SUFFIXES = (".py", ".sh")
@@ -109,6 +126,45 @@ COMMENTS = re.compile(r"^\s*(#|\"\"\"|'''|$)")
 # Nodes whose first body statement may be a docstring. A string literal ANYWHERE else is
 # potentially a value, and mutating it is meaningful: we cut off exactly the docstring by definition.
 DOCSTRING_OWNERS = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+
+
+def refuse(what):
+    print("✗ %s in %s does not read — fix the value, it is not taken as unset" % (what, ROOT / ".retainer/config.toml"))
+    sys.exit(2)
+
+
+CFG = hook._cfg_text(ROOT)
+DECLARES_TESTS = any(hook._cfg_line(CFG, key) is not None
+                     for key in ("test_layout", "test_mirror", "test_command"))
+RUNNER = hook._command(ROOT, "test_command")
+if RUNNER is None:
+    refuse("test_command")
+RUNNER = RUNNER or ["bash"]
+
+
+def mutate_paths():
+    """The `mutate_paths` entries; empty — not declared or declared empty."""
+    raw = hook._cfg_line(CFG, "mutate_paths")
+    if raw is None:
+        return []
+    if raw.lstrip().startswith("["):
+        if not hook.ARRAY_RE.match(raw.strip()):
+            refuse("mutate_paths")
+        entries = hook._array(raw)
+        if not entries and hook.ITEM_RE.search(raw):
+            refuse("mutate_paths")  # an empty string among the entries, read the way the stop hook reads it
+        return entries
+    if hook.EMPTY_RE.match(raw.strip()):
+        return []
+    return [hook._bare(raw)] if hook._bare(raw) else refuse("mutate_paths")
+
+
+SCOPE = [path.strip("/") for path in mutate_paths()]
+
+
+def in_scope(rel):
+    """True — the file lies under a `mutate_paths` entry, judged by path segment, not by string prefix."""
+    return any(rel == p or rel.startswith(p + "/") for p in SCOPE)
 
 
 def run(cmd, cwd=None):
@@ -225,7 +281,14 @@ def heredoc_docstrings(text):
 
 
 def target_tests(rel):
-    """Target tests — DYNAMICALLY: those that mention this path or its basename."""
+    """Target tests — DYNAMICALLY: those that mention this path or its basename.
+
+    A project that declared its test settings gets the stop hook's matching instead, without the
+    tests every edit pulls in (those that read the whole tree).
+    """
+    if DECLARES_TESTS:
+        found, _ = hook._targets(ROOT, [rel])
+        return sorted(set(found) - set(hook._crosscut(ROOT)))
     hits = set()
     stem = Path(rel).name
     for probe in (rel, stem):
@@ -240,16 +303,26 @@ timed_out = []
 
 
 def run_test(test):
-    """Runs one target test on the tree as it lies: "pass", "fail" or "timeout".
+    """Runs one target test on the tree as it lies: "pass", "fail", "timeout" or "missing".
 
     Only the exit code is the verdict, so the output is discarded: a poisoned line makes bash
     print its own diagnostic, which may carry a truncated multibyte character, and no decoding
     can then break the probe. The test runs in its own process group, and a timeout kills the
-    whole group: a mutant that loops the script under test leaves no process behind.
+    whole group: a mutant that loops the script under test leaves no process behind. A command that
+    cannot be started is "missing": the baseline then names the file unmeasured.
+
+    No bytecode is written: python trusts a cached .pyc whose source has the same size and mtime
+    second, and a mutant written and restored within one second leaves its own bytecode behind for
+    the next run to load.
     """
-    proc = subprocess.Popen(["bash", test], cwd=str(ROOT), stdin=subprocess.DEVNULL,
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                            start_new_session=True)
+    argv = RUNNER + [test]
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+    try:
+        proc = subprocess.Popen(argv, cwd=str(ROOT), stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                start_new_session=True, env=env)
+    except OSError:
+        return "missing"
     try:
         code = proc.wait(timeout=TEST_TIMEOUT)
     except subprocess.TimeoutExpired:
@@ -294,6 +367,12 @@ def apply_line(path, lineno, text):
 
 
 changes = changed_lines()
+if SCOPED:
+    changes = {rel: lines for rel, lines in changes.items() if in_scope(rel)}
+    if not changes:
+        print("▶ mutation probe: no edit under mutate_paths (%s) — nothing to check"
+              % (", ".join(SCOPE) or "none named"))
+        sys.exit(3)
 skipped_dirs = []
 no_test = []
 unmeasured = []
@@ -318,6 +397,9 @@ for rel, lines in sorted(changes.items()):
     if not path.is_file():
         continue
     tests = target_tests(rel)
+    if rel in tests:
+        skipped_dirs.append(rel)
+        continue
     if not tests:
         no_test.append(rel)
         continue

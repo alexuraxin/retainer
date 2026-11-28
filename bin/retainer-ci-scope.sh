@@ -167,11 +167,16 @@ for changed in "$@"; do
     hooks/context.rules)
       add "tests/test_session_context.sh"; add "tests/test_write_advice.sh"
       add "tests/test_hot_context.sh"; continue ;;
+    # The mutation-probe gate step: the generic rule leads it to a nonexistent
+    # tests/test_mutate_step.sh; its cases live in the probe's corpus.
+    bin/retainer-mutate-step.sh)
+      add "tests/test_mutate.sh"; continue ;;
     # The two hooks that carry the route: the generic rule leads each to its own corpus and never to
     # the route's, while the route is a seam inside both — the hint in one, the hint and the
     # standstill judge in the other.
     hooks/stop_gate.py)
-      add "tests/test_stop_gate.sh"; add "tests/test_route.sh"; continue ;;
+      # The mutation probe reads project test settings through this module's functions.
+      add "tests/test_stop_gate.sh"; add "tests/test_route.sh"; add "tests/test_mutate.sh"; continue ;;
     hooks/session_context.py)
       add "tests/test_session_context.sh"; add "tests/test_route.sh"; continue ;;
     # Project-context library: its own corpus is thin — it is the shared parse for three readers, and

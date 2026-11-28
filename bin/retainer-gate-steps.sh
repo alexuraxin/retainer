@@ -63,6 +63,7 @@ prose_content|narrative in code prose|retainer-prose-content.sh|always
 prototype_debt|prototype debt marked in code|retainer-prototype-debt.sh|selfgate
 glossary_terms|code term defined in the glossary|retainer-glossary-terms.sh|selfgate
 practices_form|project practices record form|retainer-practices-check.sh
+mutation_probe|mutation probe of the task's edits|retainer-mutate-step.sh|selfgate
 "
 
 # `--list` prints the registry machine-readably: lines `key|title|script` plus `|selfgate` on a step

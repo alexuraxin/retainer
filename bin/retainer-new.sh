@@ -188,6 +188,7 @@ prose_lang         = true          # DECLARATION of the code prose language: Lat
 prototype_debt     = true          # a prototype marker carries a task number (otherwise the debt is declared with nowhere to read what was agreed)
 glossary_terms     = false         # term check against the glossary: enabled by project decision once a glossary exists
 practices_form     = true          # a practice rule the diff touched carries its address (Sample:), its date (Distilled:); silent without .retainer/practices.md
+mutation_probe     = false         # mutation probe of the edits under mutate_paths: enabled by project decision, a test run per mutant
 django_extras      = false         # djangofmt+manage.py check+lintmigrations+services-purity (Django)
 js_gate            = false          # node --check + biome + node:test (JS/frontend)
 

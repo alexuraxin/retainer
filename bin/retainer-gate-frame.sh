@@ -93,8 +93,50 @@ gate_mark() { GATE_DONE="$GATE_DONE$1|$2
 # binary with its own code semantics: pytest, for example, uses three for an internal run
 # error. A numeric contract over foreign codes would turn a broken tool into "does not count"
 # — i.e. a green gate with tests not run.
+# THE LIGHT PATH. A diff with no logic in it (bin/retainer-cycle-path.sh --diff: documents, styles,
+# pictures, templates without tags or scripts, within the line threshold) does not run the TEST
+# steps — a step named `tests` or ending in `_tests`. Every other step runs: linters, the engine's
+# steps, the project's own. The answer is asked once, at the first test step, and shown in the
+# summary as its own state. A classifier that is missing, fails or answers anything but `light`
+# runs the tests: the light path removes a check, so only a positive answer opens it.
+#
+# A CI clone of a pull request is shallow and holds no base branch, so the diff cannot be read and
+# the answer would always be `full`. Where the event names a base (`GITHUB_BASE_REF`, set only for a
+# pull request), the frame fetches it with the history down to it, once, before asking. A failed fetch
+# leaves the base unseen and the tests run.
+GATE_FRAME_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+GATE_LIGHT=""      # yes | no — asked once, at the first test step
+GATE_LIGHT_WHY=""
+gate_light() {
+  if [ -z "$GATE_LIGHT" ]; then
+    GATE_LIGHT=no
+    local cls="$GATE_FRAME_DIR/retainer-cycle-path.sh" out base=""
+    # On a complete clone `--unshallow` refuses, and the base it would fetch is already there.
+    if [ -n "${GITHUB_BASE_REF:-}" ]; then
+      base="origin/$GITHUB_BASE_REF"
+      GIT_TERMINAL_PROMPT=0 git fetch -q --no-tags --unshallow origin \
+        "+refs/heads/$GITHUB_BASE_REF:refs/remotes/origin/$GITHUB_BASE_REF" >/dev/null 2>&1 || true
+    fi
+    if [ -f "$cls" ] && out="$(bash "$cls" --diff . ${base:+--base "$base"} 2>/dev/null)" \
+        && [ "$(printf '%s\n' "$out" | sed -n 1p)" = light ]; then
+      GATE_LIGHT=yes
+      GATE_LIGHT_WHY="$(printf '%s\n' "$out" | sed -n '2s/^why: //p')"
+    fi
+  fi
+  [ "$GATE_LIGHT" = yes ]
+}
+
 step() {         # step <name> <command...> — the outcome is collected, the run continues
   local name="$1" rc=0; shift
+  case "$name" in
+    tests|*_tests)
+      if gate_light; then
+        printf '▶ %s\n' "$(gate_field "$GATE_STEPS" "$name")"
+        printf '  not run: light path, %s\n' "$GATE_LIGHT_WHY"
+        gate_mark "$name" light
+        return 0
+      fi ;;
+  esac
   GATE_SKIP=""
   # Snapshot of the verdict BEFORE the step. If the output reader closes during this step, the command dies on the
   # dead pipe and returns non-zero — not about code quality but about the fate of the output. The incident is
@@ -139,6 +181,7 @@ gate_summary() {
       off)  printf '  · %s — switched off by a regulator\n' "$title" ;;
       ci)   printf '  · %s — does not run in CI\n' "$title" ;;
       skip) printf '  · %s — nothing to check with, step did not run\n' "$title" ;;
+      light) printf '  · %s — light path: the diff carries no logic, tests not run\n' "$title" ;;
       *)    printf '  ! %s — NOT RUN\n' "$title" ;;
     esac
   done <<EOF
