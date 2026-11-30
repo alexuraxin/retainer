@@ -1,8 +1,8 @@
 # Strict dev tooling of the gate. Installed into the venv:  pip install -r requirements-dev.txt
 # Pins are EXACT (==): CI builds a fresh venv on every run, so a looser pin lets a linter release change
-# the verdict with no commit. Versions move by the weekly lint-bump workflow (.gitea/workflows/lint-bump.yml):
-# it raises each pin to the newest release at least 7 days old and opens a pull request; the gate on it
-# shows what the new versions mark. After such a merge, reinstall the local venv from this file.
+# the verdict with no commit. Versions move by Renovate (renovate.json, .gitea/workflows/renovate.yml):
+# weekly, it raises each pin to the newest release at least 7 days old in one pull request; the gate on
+# it shows what the new versions mark. After such a merge, reinstall the local venv from this file.
 # ⛔ Under the guard: weakening the set (removing a tool) goes through the owner's key.
 
 ruff==0.17.5                     # format + lint (rule set — in pyproject)

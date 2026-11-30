@@ -126,6 +126,12 @@ for changed in "$@"; do
     *.md) continue ;;
     # Changing a test pulls exactly that test.
     tests/test_*.sh) add "$changed"; continue ;;
+    # Renovate's configs and the pin files it moves: no file name leads to their cases, which live in
+    # the Renovate test and, for the project template, in the scaffold test.
+    renovate.json|requirements-dev.txt|presets/python/requirements-dev.txt.template)
+      add "tests/test_renovate_config.sh"; continue ;;
+    presets/python/renovate.json.template)
+      add "tests/test_renovate_config.sh"; add "tests/test_retainer_new.sh"; continue ;;
     # The DOM fixture is shared by the scenario sets of BOTH layers of the settings page, and the page
     # carries no test of its own name. The generic rule below would look for tests/test_pult_dom.sh
     # and tests/test_retainer_settings.sh, find the launcher's test instead of the page's, and the

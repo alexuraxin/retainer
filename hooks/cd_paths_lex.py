@@ -5,8 +5,9 @@ It is narrow on purpose. It knows quotes, heredoc bodies, separators and redirec
 else; the hook refuses to rewrite whatever holds more (see `cd_paths._modeled`). A wider lexer
 would be a wider way to send a rewritten command to a different file.
 
-Its own module for the WPS member and complexity limits: the hook is called by path, and this
-neighbor is loaded fail-open, as `write_advice.py` loads `search_advice.py`.
+Its own module for the member and complexity limits of wemake-python-styleguide (WPS): the hook
+is called by path, and this neighbor is loaded fail-open, as `write_advice.py` loads
+`search_advice.py`.
 """
 
 from __future__ import annotations

@@ -1,0 +1,41 @@
+# Weekly dependency bump by Renovate: the exact pins in requirements-dev.txt move to the newest
+# releases at least 7 days old, in one pull request, never straight into the main branch. The gate on
+# that pull request runs with the new versions; nothing is merged automatically. What moves is in
+# renovate.json at the project root. The scaffold puts this file at <project>/.gitea/workflows/renovate.yml
+# and substitutes the runner. ⛔ Under the guard, and so is renovate.json.
+#
+# TOKEN. Add the secret RENOVATE_TOKEN: a user's token with repository write. Renovate cannot work with
+# the job's own token, and Gitea starts no workflow for what that token did. Without the secret the job
+# fails and says so.
+#
+# RUNNER REQUIREMENT: Node.js 24 or 26 with npx on the runner's PATH, and python3.
+# npm resolves Renovate's own dependencies as of 7 days ago (npm_config_before): Renovate ships no
+# lockfile, so without it those dependencies float with no age buffer while holding a write token.
+
+name: renovate
+on:
+  schedule:
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
+
+jobs:
+  renovate:
+    runs-on: __RUNNER__          # the scaffold substitutes $RETAINER_RUNNER (default self-hosted)
+    timeout-minutes: 30
+    steps:
+      - name: propose dependency updates
+        env:
+          RENOVATE_PLATFORM: gitea
+          RENOVATE_ENDPOINT: ${{ github.server_url }}/api/v1
+          RENOVATE_REPOSITORIES: ${{ github.repository }}
+          RENOVATE_TOKEN: ${{ secrets.RENOVATE_TOKEN }}
+          RENOVATE_ONBOARDING: "false"
+        run: |
+          [ -n "${RENOVATE_TOKEN:-}" ] \
+            || { echo "✗ RENOVATE_TOKEN is not set: add a user's token with repository write as this secret"; exit 1; }
+          command -v npx >/dev/null 2>&1 \
+            || { echo "✗ no npx on the runner's PATH: Renovate needs Node.js 24 or 26 on the runner machine"; exit 1; }
+          npm_config_before="$(python3 -c 'import datetime as d; print((d.datetime.now(d.timezone.utc) - d.timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ"))')" \
+            || { echo "✗ python3 did not compute the npm age cut-off"; exit 1; }
+          export npm_config_before
+          npx --yes renovate@44.258.0

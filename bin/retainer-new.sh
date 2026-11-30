@@ -80,8 +80,9 @@ sed "s/__RUNNER__/$RUNNER/g" "$PRESETS/ci/gitea-actions.gate.yml.template" > .gi
 # The merge lock publishes the verdict the gated merge path and branch protection wait for; without it
 # nothing in the project writes that status. Same runner as the gate.
 sed "s/__RUNNER__/$RUNNER/g" "$PRESETS/ci/gitea-actions.merge-lock.yml.template" > .gitea/workflows/merge-lock.yml
-# The weekly lint bump keeps the exact pins of requirements-dev.txt moving, as a pull request. Same runner.
-sed "s/__RUNNER__/$RUNNER/g" "$PRESETS/ci/gitea-actions.lint-bump.yml.template" > .gitea/workflows/lint-bump.yml
+# Renovate keeps the exact pins of requirements-dev.txt moving, weekly, as one pull request. Same runner.
+sed "s/__RUNNER__/$RUNNER/g" "$PRESETS/ci/gitea-actions.renovate.yml.template" > .gitea/workflows/renovate.yml
+cp "$PRESETS/python/renovate.json.template"       renovate.json
 # The task skeleton ships with the project: the acceptance-block shape is a machine requirement of
 # the merge lock, and it can otherwise be learned only by hitting a refusal at the end of the work.
 cp "$PRESETS/issue-template.task.md.template" .gitea/ISSUE_TEMPLATE/task.md
@@ -162,6 +163,7 @@ protected = [
   "setup.cfg",
   ".importlinter",
   "requirements-dev.txt",
+  "renovate.json",
   "tooling.md",
   "AGENTS.md",
 ]

@@ -14,6 +14,8 @@ Endpoints:
   GET  /autonomy-status → {configured, paused} of the autonomy (conveyor).
   POST /save            {"config": …}       → overwrite ~/.config/retainer/config.toml.
   POST /save-rigor      {"project","rigor"} → [rigor] into a project ONLY from the allowlist.
+  POST /save-rigor-all  {"key","value"} → one [rigor] key into every allowlisted project:
+                          {"written": [paths], "refused": [{"project", "why"}]}.
   POST /pause           → toggle kill-switch ~/.retainer/conveyor.off (autonomy pause).
   GET  /key-status      → {"gitea"|"gitlab"|"github"|"deepseek": "set"|"environment"|"missing"}
                           — never a key itself.
@@ -67,6 +69,23 @@ KEY_RE = re.compile(
     r'(?m)^[ \t]*([A-Za-z_]\w*)[ \t]*=[ \t]*"?([^"#\n\[{]*)"?[ \t]*(#[^\n]*)?$',
 )
 COMMENT_RE = re.compile(r"^[ \t]*#")
+# The keys the all-projects write may set.
+BATCH_KEYS = frozenset(("prose_lang",))
+# What the batch writes after the value, in place of the key's own comment: that comment spoke for
+# the old value, and kept beside the new one it would say the opposite.
+BATCH_NOTE = "# code prose language: set for all projects on the settings page"
+_BATCH_REFUSED = 'expected {"key": "prose_lang", "value": true or false}'
+# One key's line in a block: group 1 is the name, its padding and `=`, kept when the value is set.
+_KEY_LINE = r"(?m)^([ \t]*{key}[ \t]*=[ \t]*).*$"
+# The header line of a block and its line end, if any: an absent key is inserted right after it.
+_HEADER_LINE = re.compile(r"\A([^\n]*)\n?")
+# The rigor table declared in a form RIGOR_RE does not match: a header indented, spaced, quoted or
+# after a byte-order mark, an inline table, or a dotted key.
+_OTHER_HEADER = re.compile(
+    r"(?m)^\ufeff?[ \t]*"
+    + r"(?:\[[ \t]*[\"']?rigor[\"']?[ \t]*\][ \t]*(?:#.*)?$|[\"']?rigor[\"']?[ \t]*[.=])",
+)
+_FORM_REFUSED = "[rigor] declared in a form this writer does not edit"
 _pages_arg = sys.argv[1] if len(sys.argv) > 1 else "."
 PAGES_DIR = Path(_pages_arg)
 _config_env = os.environ.get("RETAINER_SETTINGS_CONFIG")
@@ -131,6 +150,55 @@ def replace_rigor(config_text: str, rigor_block: str) -> str:
     return f"{config_text}\n{block}\n"
 
 
+def set_rigor_key(config_text: str, key: str, flag: bool) -> str:
+    """Set one [rigor] key in place; every other line of the file stays byte-identical.
+
+    The key's line keeps its name, padding and `=`; the value and the comment are rewritten. An
+    absent key goes right under the header, an absent table to the end. The first line naming the
+    key is the one set, as it is the one the gate step reads. The rigor table declared in a form
+    RIGOR_RE does not match raises ValueError: appending would declare the table twice.
+    """
+    said = "  ".join((str(flag).lower(), BATCH_NOTE))
+    found = RIGOR_RE.search(config_text)
+    if not found and _OTHER_HEADER.search(config_text):
+        raise ValueError(_FORM_REFUSED)
+    if not found:
+        return replace_rigor(config_text, f"[rigor]\n{key} = {said}")
+    pattern = re.compile(_KEY_LINE.format(key=re.escape(key)))
+    block, hits = pattern.subn(rf"\g<1>{said}", found.group(0), 1)
+    if not hits:
+        block = _HEADER_LINE.sub(rf"\g<1>\n{key} = {said}\n", block, 1)
+    return RIGOR_RE.sub(lambda _match: block, config_text, count=1)
+
+
+def save_rigor_all(body: bytes) -> settings_key.Answer:
+    """POST /save-rigor-all: one [rigor] key into every managed project that exists.
+
+    The set is the one `/projects` lists, so the page counts what is written. A refusal is named
+    and the loop goes on; nothing is written for a request outside the closed key set or with a
+    value that is not a JSON boolean.
+    """
+    try:
+        asked = json.loads(body or b"{}")
+    except ValueError:
+        asked = {}
+    if not isinstance(asked, dict):
+        asked = {}
+    if not isinstance(asked.get("value"), bool):
+        return {"error": _BATCH_REFUSED}, HTTPStatus.BAD_REQUEST
+    if str(asked.get("key")) not in BATCH_KEYS:
+        return {"error": _BATCH_REFUSED}, HTTPStatus.BAD_REQUEST
+    written: list[str] = []
+    refused: list[dict[str, str]] = []
+    for repo in filter(Path.is_dir, settings_projects.managed_repos()):
+        why = settings_projects.rewrite(repo, set_rigor_key, asked["key"], asked["value"])
+        if why:
+            refused.append({"project": str(repo), "why": why})
+        else:
+            written.append(str(repo))
+    return {"written": written, "refused": refused}, HTTPStatus.OK
+
+
 def pause_switch(want: bool | None = None) -> dict[str, bool]:
     """Autonomy status + pause (kill-switch). want=None → status; True → pause; False → clear."""
     if want is True:
@@ -141,7 +209,14 @@ def pause_switch(want: bool | None = None) -> dict[str, bool]:
     return {"configured": CONVEYOR_CONF.is_file(), "paused": KILL_SWITCH.is_file()}
 
 
-KEY_ROUTES = MappingProxyType({"/save-key": settings_key.save, "/delete-key": settings_key.delete})
+# The routes that take the raw body and answer (payload, status) themselves.
+BODY_ROUTES = MappingProxyType(
+    {
+        "/save-key": settings_key.save,
+        "/delete-key": settings_key.delete,
+        "/save-rigor-all": save_rigor_all,
+    },
+)
 GET_JSON: Mapping[str, Callable[[], object]] = MappingProxyType(
     {"/autonomy-status": pause_switch, "/key-status": settings_key.status},
 )
@@ -184,10 +259,10 @@ class SettingsHandler(SimpleHTTPRequestHandler):
         if not settings_key.origin_allowed(self.headers.get("Origin", ""), port):
             self.send_error(HTTPStatus.FORBIDDEN, "cross-origin POST rejected")
             return
-        key_route = KEY_ROUTES.get(self.path)
-        if key_route:
+        body_route = BODY_ROUTES.get(self.path)
+        if body_route:
             length = int(self.headers.get("Content-Length", "0"))
-            self._send_json(*key_route(self.rfile.read(length)))
+            self._send_json(*body_route(self.rfile.read(length)))
             return
         if self.path == "/save":
             self._save_config()

@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -25,6 +26,9 @@ STATE_SCRIPT = Path(__file__).resolve().parent / "retainer-state.sh"
 LINKS_TIMEOUT = 5
 _TASKS_RE = re.compile(r"^tasks (\S+)$", re.MULTILINE)
 _TAKEN_RE = re.compile(r"^taken (\d+) (\S+) (\S+)$", re.MULTILINE)
+# A line break left after the file's own line end is taken out: the ends are mixed.
+_BREAK = re.compile(r"[\r\n]")
+_MISSING = "no .retainer/config.toml"
 
 
 def managed_repos() -> list[Path]:
@@ -50,6 +54,32 @@ def rigor_file(project: str) -> Path | None:
     if project not in {str(repo) for repo in managed_repos()}:
         return None
     return Path(project) / ".retainer" / "config.toml"
+
+
+def rewrite(repo: Path, edit: Callable[..., str], *args: object) -> str | None:
+    """Pass one project's config through `edit(text, *args)` and write it back; None, or why not.
+
+    A missing config is refused, never created. The text is edited with LF ends and written back
+    with the file's own end; a file whose breaks are not all one end is refused. A ValueError from
+    `edit` is a refusal, its text the reason.
+    """
+    config = repo / ".retainer" / "config.toml"
+    try:
+        text = config.read_bytes().decode(UTF8)
+    except (OSError, UnicodeDecodeError) as err:
+        return _MISSING if isinstance(err, FileNotFoundError) else "config unreadable"
+    newline = "\r\n" if "\r\n" in text else "\n"
+    if _BREAK.search(text.replace(newline, "")):
+        return "mixed line ends"
+    try:
+        edited = edit(text.replace(newline, "\n"), *args)
+    except ValueError as err:
+        return str(err)
+    try:
+        config.write_bytes(edited.replace("\n", newline).encode(UTF8))
+    except OSError:
+        return "config unwritable"
+    return None
 
 
 def rigor_query(path: str) -> Path | None:

@@ -2,7 +2,7 @@
 """Relative paths after a `cd`: spelled from the `cd` target, so the harness judges the real file.
 
 The harness resolves a relative path in a Bash command from the SESSION cwd, not from a `cd` inside
-the same command. `cd ~/stand && sed -i ... docs/x.md` is judged as a write to `<cwd>/docs/x.md`;
+the same command. `cd ../other && sed -i ... docs/x.md` is judged as a write to `<cwd>/docs/x.md`;
 when the session sits in a tree under a native deny, the call is refused for a file it never
 touches, and the agent loses a turn guessing why.
 

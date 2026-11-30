@@ -153,14 +153,19 @@ with contextlib.suppress(ImportError):
 
 
 def _core(root: Path) -> str:
-    """The project core for this tree; empty when there is no library or nothing was declared."""
+    """The project core for this tree and the prose rule; empty when there is nothing to say.
+
+    The rule is read from the project config, not the document, so a project with no core still
+    gets it.
+    """
     if _LIB is None:
         return ""
+    rule = str(_LIB.prose_rule(root))
     core = str(_LIB.core(root))
     if not core:
-        return ""
+        return rule
     said = _HEADER.format(document=_LIB.document(root)[0])
-    return f"{said}\n\n{core}"
+    return "\n\n".join(part for part in (f"{said}\n\n{core}", rule) if part)
 
 
 def _run(

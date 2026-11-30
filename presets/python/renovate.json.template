@@ -1,0 +1,28 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "gitAuthor": "Renovate Bot <renovate@localhost>",
+  "includePaths": ["requirements-dev.txt", ".gitea/workflows/renovate.yml"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/(^|/)\\.gitea/workflows/renovate\\.yml$/"],
+      "matchStrings": ["renovate@(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
+      "depNameTemplate": "renovate",
+      "datasourceTemplate": "npm"
+    }
+  ],
+  "minimumReleaseAge": "7 days",
+  "internalChecksFilter": "strict",
+  "separateMajorMinor": false,
+  "dependencyDashboard": { "enabled": false },
+  "automerge": false,
+  "packageRules": [
+    {
+      "matchPackageNames": ["*"],
+      "groupName": "dependencies"
+    }
+  ],
+  "prBodyNotes": [
+    "To take this as a task: first push a commit of your own to this branch (Renovate stops touching a branch someone else committed to), then put `Closes #<task>` in this description. The gate on this pull request runs with the new versions; the main branch is untouched until it is merged through the lock."
+  ]
+}

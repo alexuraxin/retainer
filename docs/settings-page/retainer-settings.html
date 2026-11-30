@@ -189,6 +189,8 @@
   .copy[disabled] { opacity: .45; cursor: not-allowed; border-color: var(--line); color: var(--muted); }
   .copy[disabled]:hover { border-color: var(--line); color: var(--muted); }
   .aside-note { font-size: 12.5px; color: var(--faint); margin: 14px 2px 0; line-height: 1.6; overflow-wrap: anywhere; }
+  .lock-why { margin: 0; padding: 9px 18px; border-bottom: 1px solid var(--line); font-size: 12.5px; line-height: 1.5; color: var(--ink); }
+  .lock-why[hidden] { display: none; }
 
   footer { margin-top: 44px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--faint); font-size: 12.5px; line-height: 1.6; overflow-wrap: anywhere; }
   footer code { color: var(--muted); }
@@ -224,6 +226,7 @@
       <a href="#s-autonomy">Autonomy</a>
       <a href="#s-flow">Git flow by step</a>
       <a href="#s-tools">When to call tools</a>
+      <a href="#s-prose">Code prose</a>
       <a href="#s-auto-continue">Auto-continue</a>
       <a href="#s-connected">What is connected</a>
     </div>
@@ -237,7 +240,7 @@
 
   <!-- ═════════════ LAYER 1: COMMON TO ALL PROJECTS ═════════════ -->
   <section class="layer" id="common">
-    <div class="layer-head"><h2 class="layer-title">For all projects</h2><p class="layer-note">One file in your home folder; every project reads it.</p></div>
+    <div class="layer-head"><h2 class="layer-title">For all projects</h2><p class="layer-note">One file in your home folder; every project reads it. The code prose switch is the exception: it is written into each project's own config.</p></div>
     <div class="grid">
       <div class="col">
         <!-- TRACKER -->
@@ -559,6 +562,18 @@
           </div>
         </section>
 
+        <!-- CODE PROSE (written into every managed project's own config, not into this file) -->
+        <section id="s-prose">
+          <div class="sec-head"><h2>Code prose</h2><span class="note">written into every project's own config</span></div>
+          <div class="card">
+            <div class="seg-row">
+              <div><div class="key"><span>Code prose in English</span> <span class="keymono">prose_lang</span></div><div class="what">New comments, docstrings and names in code are written in Latin script; text for people stays in their language. The gate checks the lines a change adds, and a session is told the rule when it starts.</div></div>
+              <label class="switch"><input type="checkbox" id="prose-all" aria-label="Code prose in English, every project" disabled><span class="track"></span></label>
+            </div>
+            <div class="what sep" id="prose-all-state" aria-live="polite">Reading the projects…</div>
+          </div>
+        </section>
+
         <!-- AUTONOMOUS RUNS (status + pause) -->
         <section id="s-auto-continue">
           <div class="sec-head"><h2>Auto-continue</h2><span class="note">picks the work back up without you</span></div>
@@ -839,6 +854,7 @@
               <button class="copy primary" id="rigor-save">Save</button>
             </span>
           </div>
+          <p class="lock-why" id="rigor-why"><b>Save is locked:</b> <span>pick a project first — nothing is written without one.</span></p>
           <pre id="rigor-out"></pre>
         </div>
         <p class="aside-note"><b>"Save"</b> <span>writes the checks of the project picked above into that project's own config file. Before a project is picked, this is a template to copy by hand. A check the project never declared stays undeclared unless you touch it here. By default for Python everything is on except the stack, with the secret scan and requirement links in basic mode.</span></p>
@@ -847,7 +863,7 @@
   </section>
 
   <footer>
-    <span>Settings for all projects live in</span> <code>~/.config/retainer/config.toml</code><span>; a project's checks live in its own</span> <code>.retainer/config.toml</code><span>. The base checks ignore every switch on this page.</span>
+    <span>Settings for all projects live in</span> <code>~/.config/retainer/config.toml</code><span>; a project's checks live in its own</span> <code>.retainer/config.toml</code><span>. The code prose switch writes into every project's own file. The base checks ignore every switch on this page.</span>
   </footer>
 </div>
 
@@ -863,7 +879,7 @@
       "Settings": "Настройки",
       "The upper part applies to every project. The lower part belongs to one project, the one you pick in the bar between them.": "Верхняя часть действует на все проекты. Нижняя — на один проект, тот, что выбран в полосе между ними.",
       "For all projects": "Для всех проектов",
-      "One file in your home folder; every project reads it.": "Один файл в домашней папке, его читает каждый проект.",
+      "One file in your home folder; every project reads it. The code prose switch is the exception: it is written into each project's own config.": "Один файл в домашней папке, его читает каждый проект. Исключение — переключатель прозы в коде: он пишется в собственный конфиг каждого проекта.",
       "Task tracker": "Трекер задач",
       "where tasks and incidents go": "куда уходят задачи и инциденты",
       "Tracker address": "Адрес трекера",
@@ -1111,7 +1127,7 @@
       "writes the checks of the project picked above into that project's own config file. Before a project is picked, this is a template to copy by hand. A check the project never declared stays undeclared unless you touch it here. By default for Python everything is on except the stack, with the secret scan and requirement links in basic mode.": "пишет проверки выбранного выше проекта в его собственный конфиг. Пока проект не выбран, это шаблон, который копируют вручную. Проверка, которую проект не объявлял, так и остаётся необъявленной, если не тронуть её здесь. По умолчанию для Python включено всё, кроме стека; поиск секретов и связь требований — в режиме basic.",
       "Settings for all projects live in": "Настройки для всех проектов лежат в",
       "; a project's checks live in its own": "; проверки проекта — в его собственном",
-      ". The base checks ignore every switch on this page.": ". Базовые проверки не подчиняются ни одному переключателю на этой странице.",
+      ". The code prose switch writes into every project's own file. The base checks ignore every switch on this page.": ". Переключатель прозы в коде пишет в собственный файл каждого проекта. Базовые проверки не подчиняются ни одному переключателю на этой странице.",
       "copied ✓": "скопировано ✓",
       "saved ✓": "сохранено ✓",
       "no server — \"copy\"": "нет сервера — «копировать»",
@@ -1149,6 +1165,25 @@
       "reading": "читаю",
       "outside the registry — Save stays locked": "вне реестра — «Сохранить» остаётся закрытым",
       "no server — Save stays locked": "нет сервера — «Сохранить» остаётся закрытым",
+      "Code prose": "Проза в коде",
+      "written into every project's own config": "пишется в собственный конфиг каждого проекта",
+      "Code prose in English": "Проза в коде по-английски",
+      "New comments, docstrings and names in code are written in Latin script; text for people stays in their language. The gate checks the lines a change adds, and a session is told the rule when it starts.": "Новые комментарии, докстроки и имена в коде пишутся латиницей; текст для людей остаётся на их языке. Гейт проверяет строки, которые добавляет правка, а сессия узнаёт правило при старте.",
+      "Reading the projects…": "Читаю проекты…",
+      "on in": "включено в",
+      "off in": "выключено в",
+      "projects": "проектов",
+      "Not written:": "Не записано:",
+      "writing…": "записываю…",
+      "not written: the server refused": "не записано: сервер отказал",
+      "no server — nothing written": "нет сервера — ничего не записано",
+      "no .retainer/config.toml": "нет .retainer/config.toml",
+      "config unreadable": "конфиг не читается",
+      "config unwritable": "конфиг не записывается",
+      "mixed line ends": "концы строк вперемешку",
+      "[rigor] declared in a form this writer does not edit": "[rigor] объявлен в форме, которую запись не правит",
+      "Save is locked:": "«Сохранить» закрыто:",
+      "pick a project first — nothing is written without one.": "сначала выбери проект — без него ничего не пишется.",
       "Light path": "Облегчённый путь",
       "A task with no logic in its files and in its diff goes without the plan check, the code review, the docs update and the gate's test steps, in a marathon too. No logic means documents, styles, pictures, translations, and templates whose changed lines carry no tag or script. The task, the gate's linters, merge-checker, the merge lock and a screenshot for you stay. The number is how many changed lines a light change may have; empty means 100.": "Задача, где ни в файлах, ни в диффе нет логики, идёт без проверки плана, ревью кода, обновления документов и шагов тестов гейта, в марафоне тоже. Без логики — это документы, стили, картинки, переводы и шаблоны, в изменённых строках которых нет тегов и скриптов. Остаются задача, линтеры гейта, merge-checker, замок мержа и снимок экрана тебе. Число — сколько изменённых строк может быть у облегчённой правки; пусто — 100."
     };
@@ -1616,6 +1651,9 @@
     var saveBtn = document.getElementById("rigor-save");
     var ph = sel.querySelector("option");   // placeholder "— project —"
     var pstate = document.getElementById("pstate");
+    var lockWhy = document.getElementById("rigor-why");
+    var proseBox = document.getElementById("prose-all");
+    var proseLine = document.getElementById("prose-all-state");
     // The picker is outside the language walk (a <select> is skipped whole), so its placeholder is
     // written here, and again on every switch.
     function setPlaceholder(key) { live.placeholder = key; ph.textContent = tr(key); }
@@ -1626,8 +1664,61 @@
       list.forEach(function (p) {
         var o = document.createElement("option"); o.value = p.path; o.textContent = p.name; sel.appendChild(o);
       });
-      if (!list.length) { setPlaceholder("— registry empty: retainer-register.sh add —"); saveBtn.disabled = true; saveBtn.title = tr("no projects in managed-repos"); }
-    }).catch(function () { setPlaceholder("— no server (file://) —"); saveBtn.disabled = true; });
+      if (!list.length) { setPlaceholder("— registry empty: retainer-register.sh add —"); saveBtn.disabled = true; saveBtn.title = tr("no projects in managed-repos"); lockWhy.hidden = true; }
+      loadProse(list);
+    }).catch(function () { setPlaceholder("— no server (file://) —"); saveBtn.disabled = true; lockWhy.hidden = true; setProse("no server — nothing written"); });
+
+    // Code prose for every project. The state is each project's own [rigor] block, read the same way
+    // the picker reads one, and the switch is on only when every project is: a mixed state is off,
+    // and a click on it writes the key into all of them.
+    function setProse(build) { live.prose = build; proseLine.textContent = typeof build === "function" ? build() : tr(build); }
+    function proseOn(block) { var v = (parseBlock(block).prose_lang || "").replace(/["'\s]/g, ""); return v !== "" && v !== "false"; }
+    function countLine(word, n, all) { return function () { return tr(word) + " " + n + " " + tr("of") + " " + all + " " + tr("projects"); }; }
+    function loadProse(list) {
+      var on = 0, seen = 0;
+      if (!list.length) { setProse("no projects in managed-repos"); return; }
+      function one(d) {
+        seen++;
+        if (d && proseOn(d.rigor)) { on++; }
+        if (seen < list.length) { return; }
+        proseBox.checked = on === list.length;
+        proseBox.disabled = false;
+        setProse(countLine("on in", on, list.length));
+      }
+      list.forEach(function (p) {
+        fetch("/rigor?project=" + encodeURIComponent(p.path))
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(one)
+          .catch(function () { one(null); });
+      });
+    }
+    proseBox.addEventListener("change", function () {
+      var want = proseBox.checked;
+      proseBox.disabled = true;
+      sel.disabled = true;   // no project is picked and read mid-write, with its value from before it
+      setProse("writing…");
+      fetch("/save-rigor-all", { method: "POST", body: JSON.stringify({ key: "prose_lang", value: want }) })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          proseBox.disabled = false;
+          sel.disabled = false;
+          if (!d) { proseBox.checked = !want; setProse("not written: the server refused"); return; }
+          var written = d.written || [], refused = d.refused || [];
+          proseBox.checked = want && !refused.length;
+          var count = countLine(want ? "on in" : "off in", written.length, written.length + refused.length);
+          setProse(function () {
+            if (!refused.length) { return count(); }
+            return count() + ". " + tr("Not written:") + " " + refused.map(function (x) {
+              return String(x.project).split("/").pop() + " (" + tr(x.why) + ")";
+            }).join(", ");
+          });
+          // The project open below holds the value from before this write: set it there too, or its
+          // next Save would put the old value back. In place, so its unsaved edits stay.
+          var openBox = document.querySelector('input[type="checkbox"][data-key="prose_lang"]');
+          if (loaded && openBox && written.indexOf(sel.value) >= 0) { openBox.checked = want; declared.prose_lang = true; renderRigor(); }
+        })
+        .catch(function () { proseBox.checked = !want; proseBox.disabled = false; sel.disabled = false; setProse("no server — nothing written"); });
+    });
 
     // Reading the chosen project BEFORE it can be overwritten. Until the reply arrives the page does
     // not know what it is about to replace, so "Save" stays locked — a refusal and a dead server are
@@ -1655,6 +1746,7 @@
       resetControls();
       loaded = false;
       saveBtn.disabled = true;
+      lockWhy.hidden = !!sel.value;   // the reason is said while no project is picked
       setPstate(why);
       renderRigor();
     }
@@ -1732,6 +1824,7 @@
         if (live.key) { renderKeys(live.key.d); } else if (live.key === false) { keyFailed(); }
         setPstate(live.pstate);
         setPlaceholder(live.placeholder);
+        if (live.prose) { setProse(live.prose); }
       });
     }
     if (typeof IntersectionObserver !== "undefined") {

@@ -32,7 +32,7 @@ acts, secret egress, new dependencies and writes to its own wiring. File edits a
 |---|---|
 | `hooks/write_advice.py` | names the skill for the kind of file being written (kinds in `hooks/write_advice.rules`); on a grep for a function name, names the code-graph command (`hooks/search_advice.py`) |
 | `hooks/cd_paths.py` | after a `cd` in a Bash command, spells each relative path the command writes to from the `cd` target (lexer in `hooks/cd_paths_lex.py`), so the harness judges the file that will change instead of refusing a write to the session's own tree; a command whose directory it cannot tell is left as it was |
-| `hooks/session_context.py` | injects the hot part of `.retainer/PROJECT.md` at session start; shows the session mode line and the tracker line (the task list, and the task in work) |
+| `hooks/session_context.py` | injects the hot part of `.retainer/PROJECT.md` at session start, and the code prose rule while the project's `[rigor] prose_lang` is on; shows the session mode line and the tracker line (the task list, and the task in work) |
 | `hooks/project_context.py`, `hooks/project_doc.py` | pick which part of the project document to feed; table `hooks/context.rules` |
 | `hooks/stop_gate.py` | the "done" gate: on a turn whose final message claims done, runs the tests for the files this session changed and the project's `lint_command`; red refuses the turn. Files another session or the owner left in the tree are not judged, and a turn with none of its own changes runs nothing. When the engine's own runner finds every suite slot on the machine busy for the whole wait, the tests are skipped with a visible note and the turn is not refused, so a red goes unseen that turn |
 

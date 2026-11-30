@@ -34,6 +34,7 @@ boundary is the guard's -- the presence of `.retainer/config.toml` in the tree.
 from __future__ import annotations
 
 import fnmatch
+import re
 from pathlib import Path
 
 from project_doc import _CUT, _KEY, _MASK, _SAYS, document, rules, section, table
@@ -47,6 +48,20 @@ CORE_LINES = 400
 COLD_LINES = 120
 # A mask no file name can match: a NUL byte cannot occur in names.
 _NEVER = "\x00"
+# The rule a session is told while the project declares its code prose language.
+PROSE_RULE = (
+    "Project rule ([rigor] prose_lang): new prose in code (comments, docstrings, names) is in"
+    " Latin script; text for people is in the user's language."
+)
+# The gate step's reader, line for line (`bin/retainer-prose-lang.sh`): a table header is any line
+# opening with `[`, the table is [rigor] only when the header stands alone on its line, and the
+# first key line inside it wins. Its value is cut at `#` and loses quotes and spaces.
+_CONFIG = Path(".retainer", "config.toml")
+_TABLE = re.compile(r"\s*\[")
+_RIGOR = re.compile(r"\s*\[rigor\]\s*")
+_PROSE_KEY = re.compile(r"\s*prose_lang\s*=")
+_KEY_AND_COMMENT = re.compile(r"\A[^=]*=|#.*\Z")
+_STRIPPED = re.compile(r"[\"'\s]")
 
 
 def core(root: Path) -> str:
@@ -66,6 +81,26 @@ def core(root: Path) -> str:
     if len(found) > CORE_LINES:
         found = [*found[:CORE_LINES], _CUT.format(limit=CORE_LINES)]
     return "\n".join(found)
+
+
+def prose_rule(root: Path) -> str:
+    """The prose rule while the project's [rigor] declares prose_lang and not `false`; else ""."""
+    try:
+        text = (root / _CONFIG).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    return "" if _prose_value(text) in {"", "false"} else PROSE_RULE
+
+
+def _prose_value(text: str) -> str:
+    """The declared prose_lang word of a config text; "" when [rigor] does not declare it."""
+    inside = False
+    for line in text.splitlines():
+        if _TABLE.match(line):
+            inside = bool(_RIGOR.fullmatch(line))
+        elif inside and _PROSE_KEY.match(line):
+            return _STRIPPED.sub("", _KEY_AND_COMMENT.sub("", line))
+    return ""
 
 
 def advice(root: Path, names: list[str]) -> tuple[str, str, str] | None:
