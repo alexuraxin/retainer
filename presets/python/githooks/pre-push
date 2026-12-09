@@ -5,6 +5,25 @@
 #
 # Wired in via core.hooksPath (see githooks_setup.sh), not by copying into .git/hooks —
 # core.hooksPath replaces the directory ENTIRELY, so ALL of the project's hooks are here, not one.
+#
+# The run is marked RETAINER_GATE_HOOK=pre-push only when the push carries a branch and none of its
+# refs goes to main or master. With `[ci] same_host = true` in .retainer/config.toml the gate then
+# leaves its test steps to CI on this host. A push to the main branch (CI tests it only after the
+# fact), a tags-only push and a manual run with nothing on stdin run them here. git feeds one line per
+# ref: "<local-ref> <local-sha> <remote-ref> <remote-sha>". A main branch under another name, or a
+# second remote whose CI is elsewhere, is not recognized here: such a project keeps `same_host = false`.
 set -euo pipefail
+branch=""
+main=""
+if [ ! -t 0 ]; then
+  while read -r _ _ remote_ref _; do
+    case "$remote_ref" in
+      refs/heads/main|refs/heads/master) main=1 ;;
+      refs/heads/*) branch=1 ;;
+    esac
+  done
+fi
+hook=""
+[ -n "$branch" ] && [ -z "$main" ] && hook=pre-push
 echo "▶ pre-push: running the gate…"
-bash app/scripts/gate.sh
+RETAINER_GATE_HOOK="$hook" bash app/scripts/gate.sh

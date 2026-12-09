@@ -3,6 +3,8 @@
 # complexity: keep, step 7 — nothing else computes which cycle step comes next, and without it the route lives only in the agent's context and dies with compaction
 #
 #   retainer-route.sh [project dir] [--full] [--rules FILE] [--repo owner/repo]
+#          the repository defaults to the tree's remote when that remote is a repository on the
+#          tracker, and to the `tracker_repo` config key otherwise.
 # exit 0 — the route is printed · 2 — usage · 3 — nothing to say: not a repository, or no task is
 #          active in it. Silence there is the answer and not a complaint: this command is called on
 #          every turn boundary, and a complaint on every turn outside a task is noise.
@@ -108,8 +110,17 @@ for path in paths(sys.stdin.buffer.read()):
 fi
 LHEAD="$(git -C "$TOP" rev-parse HEAD 2>/dev/null || printf '')"
 RHEAD="$(git -C "$TOP" rev-parse "refs/remotes/$REMOTE/$BRANCH" 2>/dev/null || printf '')"
-[ -n "$SLUG" ] || SLUG="$(retainer_cfg tracker_repo)"
 API="${GITEA_URL:-$(retainer_cfg tracker_url http://localhost:3000)}/api/v1"
+# THE PROJECT'S OWN REPOSITORY. The config key applies in every connected project, so it names one
+# project's repository for all of them; a remote that is exactly `<tracker>/<owner>/<repo>` names this
+# project's own, and the plan comment, the pull request and its labels are read there. An explicit
+# `--repo` wins; a remote elsewhere keeps the key. Credentials and `.git` are not part of the address.
+PURL="$(git -C "$TOP" remote get-url "$REMOTE" 2>/dev/null | sed -e 's#://[^/@]*@#://#' -e 's#\.git$##')"
+if [ -z "$SLUG" ]; then
+  PSLUG="$(retainer_repo_slug "$TOP")"
+  [ "$PURL" = "${API%/api/v1}/$PSLUG" ] && SLUG="$PSLUG"
+fi
+[ -n "$SLUG" ] || SLUG="$(retainer_cfg tracker_repo)"
 
 # THE TASK MAY LIVE IN ANOTHER CLONE. This project does its work on a stand, so the session's tree is
 # often on another branch while the task's branch, commits and pushes exist only on the remote. When
@@ -183,14 +194,12 @@ light_path(){  # -> 0 when the task is on the light path
 # comments, and that is the old local answer, `open`. The endpoint has no pages: one call is the whole
 # feed.
 #
-# ONLY THE PROJECT'S OWN TRACKER. The slug comes from a config key that applies in every connected
-# project, and a task number is all a comment has to match — so a project whose remote is elsewhere
-# would turn green on another repository's task of the same number. The remote must be the tracker's
+# ONLY THE PROJECT'S OWN TRACKER. The slug may come from `--repo` or from the config key, and
+# a task number is all a comment has to match — so a project whose remote is elsewhere would turn
+# green on another repository's task of the same number. The remote must be the tracker's
 # repository itself.
 plan_comment(){  # -> 0 when a comment names this task as plan-checked, 1 otherwise
-  local url
-  url="$(git -C "$TOP" remote get-url "$REMOTE" 2>/dev/null | sed -e 's#://[^/@]*@#://#' -e 's#\.git$##')"
-  [ "$url" = "${API%/api/v1}/$SLUG" ] || return 1
+  [ "$PURL" = "${API%/api/v1}/$SLUG" ] || return 1
   curl -s --max-time 10 -H "Authorization: token $(retainer_token 2>/dev/null)" \
        "$API/repos/$SLUG/issues/$NUM/comments" 2>/dev/null | N="$NUM" python3 -I -c '
 import json, os, re, sys

@@ -134,6 +134,10 @@ js_gate            = false          # node --check + biome lint + node:test (for
 # of the project's workflows against it, and swapping the label in one of them stops being invisible.
 [ci]
 runner_label = "self-hosted"
+# true: the CI runner is THIS machine. The pre-push hook of a branch push then leaves the gate's test
+# steps (`tests`, `*_tests`) to CI on the pull request: same tree, same host, a second run adds nothing.
+# The gate summary names it; a manual gate run, a push to main and CI itself still run the tests.
+same_host = false
 
 # A mandatory seam the project deliberately does NOT have. The key is the hook name, the value is the REASON: the check
 # against the kit prints it and does not count such a seam as a mismatch. An empty value does not work — without

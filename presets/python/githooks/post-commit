@@ -4,7 +4,19 @@
 # A Django project adds migrate + a runserver restart here (see presets/django).
 set -euo pipefail
 
+# The Django module restarts the one dev server on :8000 and migrates the shared database, so it runs
+# only for a commit in the main tree, and never mid-rebase. A worktree has its own git dir, distinct
+# from the common one; a rebase leaves rebase-merge (merge backend) or rebase-apply (apply backend)
+# in the tree's own git dir and fires this hook on rewritten commits. The module exits there, so a
+# project's own additions go above the marker. Uncomment the whole module, every line below the
+# marker, by removing the leading "# ".
+
 # Django module (uncomment in a Django project):
+# git_dir="$(git rev-parse --git-dir)"
+# common_dir="$(git rev-parse --git-common-dir)"
+# [ "$git_dir" = "$common_dir" ] || exit 0
+# [ -d "$git_dir/rebase-merge" ] && exit 0
+# [ -d "$git_dir/rebase-apply" ] && exit 0
 # cd app
 # .venv/bin/python manage.py migrate --noinput >> runserver.log 2>&1 || true
 # pkill -f "manage.py runserver" || true

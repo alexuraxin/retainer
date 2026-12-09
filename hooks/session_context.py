@@ -165,7 +165,8 @@ def _core(root: Path) -> str:
     if not core:
         return rule
     said = _HEADER.format(document=_LIB.document(root)[0])
-    return "\n\n".join(part for part in (f"{said}\n\n{core}", rule) if part)
+    head = f"{said}\n\n{core}"
+    return "\n\n".join(part for part in (head, rule) if part)
 
 
 def _run(

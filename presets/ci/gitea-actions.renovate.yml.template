@@ -8,7 +8,8 @@
 # the job's own token, and Gitea starts no workflow for what that token did. Without the secret the job
 # fails and says so.
 #
-# RUNNER REQUIREMENT: Node.js 24 or 26 with npx on the runner's PATH, and python3.
+# RUNNER REQUIREMENT: Node.js 24.x from 24.22.3 or 26.x from 26.13.1 with npx on the runner's PATH, and python3.
+# On any other Node, 25 and 27 included, Renovate still does its whole run, logs an error and ends non-zero.
 # npm resolves Renovate's own dependencies as of 7 days ago (npm_config_before): Renovate ships no
 # lockfile, so without it those dependencies float with no age buffer while holding a write token.
 
@@ -34,8 +35,8 @@ jobs:
           [ -n "${RENOVATE_TOKEN:-}" ] \
             || { echo "✗ RENOVATE_TOKEN is not set: add a user's token with repository write as this secret"; exit 1; }
           command -v npx >/dev/null 2>&1 \
-            || { echo "✗ no npx on the runner's PATH: Renovate needs Node.js 24 or 26 on the runner machine"; exit 1; }
+            || { echo "✗ no npx on the runner's PATH: Renovate needs Node.js 24.x from 24.22.3 or 26.x from 26.13.1 on the runner machine"; exit 1; }
           npm_config_before="$(python3 -c 'import datetime as d; print((d.datetime.now(d.timezone.utc) - d.timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ"))')" \
             || { echo "✗ python3 did not compute the npm age cut-off"; exit 1; }
           export npm_config_before
-          npx --yes renovate@44.258.0
+          npx --yes renovate@45.4.0

@@ -165,7 +165,7 @@ def set_rigor_key(config_text: str, key: str, flag: bool) -> str:
     if not found:
         return replace_rigor(config_text, f"[rigor]\n{key} = {said}")
     pattern = re.compile(_KEY_LINE.format(key=re.escape(key)))
-    block, hits = pattern.subn(rf"\g<1>{said}", found.group(0), 1)
+    block, hits = pattern.subn(rf"\g<1>{said}", found[0], 1)
     if not hits:
         block = _HEADER_LINE.sub(rf"\g<1>\n{key} = {said}\n", block, 1)
     return RIGOR_RE.sub(lambda _match: block, config_text, count=1)

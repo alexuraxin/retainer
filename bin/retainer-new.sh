@@ -202,7 +202,7 @@ EOF
 
 # The CI runner label is appended AFTER the heredoc (which deliberately does not substitute
 # variables) and as the LAST section: lines appended below would otherwise land in [ci].
-printf '\n# CI runner: the gate step checks all project workflows against this label — the same label sits\n# in runs-on of the shipped CI template.\n[ci]\nrunner_label = "%s"\n' \
+printf '\n# CI runner: the gate step checks all project workflows against this label — the same label sits\n# in runs-on of the shipped CI template.\n[ci]\nrunner_label = "%s"\n# true: the runner is THIS machine, so a branch push leaves the test steps to CI on the pull request.\nsame_host = false\n' \
   "$RUNNER" >> .retainer/config.toml
 
 # Starting requirements manifest (req_trace): the owner writes R-lines with the key, the agent adds tags in code.
@@ -250,9 +250,23 @@ EOF
 cat > .githooks/pre-push <<'EOF'
 #!/usr/bin/env bash
 # pre-push: the gate as the first line (the GUARANTEE is CI from scratch, not this hook).
+# The run is marked RETAINER_GATE_HOOK=pre-push only for a push of branches with none going to main or
+# master: with `[ci] same_host = true` the gate then leaves its test steps to CI on this host.
 set -euo pipefail
+branch=""
+main=""
+if [ ! -t 0 ]; then
+  while read -r _ _ remote_ref _; do
+    case "$remote_ref" in
+      refs/heads/main|refs/heads/master) main=1 ;;
+      refs/heads/*) branch=1 ;;
+    esac
+  done
+fi
+hook=""
+[ -n "$branch" ] && [ -z "$main" ] && hook=pre-push
 echo "▶ pre-push: running the gate…"
-bash scripts/gate.sh
+RETAINER_GATE_HOOK="$hook" bash scripts/gate.sh
 EOF
 cat > .githooks/post-commit <<'EOF'
 #!/usr/bin/env bash

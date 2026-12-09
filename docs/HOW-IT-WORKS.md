@@ -34,16 +34,19 @@ acts, secret egress, new dependencies and writes to its own wiring. File edits a
 | `hooks/cd_paths.py` | after a `cd` in a Bash command, spells each relative path the command writes to from the `cd` target (lexer in `hooks/cd_paths_lex.py`), so the harness judges the file that will change instead of refusing a write to the session's own tree; a command whose directory it cannot tell is left as it was |
 | `hooks/session_context.py` | injects the hot part of `.retainer/PROJECT.md` at session start, and the code prose rule while the project's `[rigor] prose_lang` is on; shows the session mode line and the tracker line (the task list, and the task in work) |
 | `hooks/project_context.py`, `hooks/project_doc.py` | pick which part of the project document to feed; table `hooks/context.rules` |
-| `hooks/stop_gate.py` | the "done" gate: on a turn whose final message claims done, runs the tests for the files this session changed and the project's `lint_command`; red refuses the turn. Files another session or the owner left in the tree are not judged, and a turn with none of its own changes runs nothing. When the engine's own runner finds every suite slot on the machine busy for the whole wait, the tests are skipped with a visible note and the turn is not refused, so a red goes unseen that turn |
+| `hooks/memory_recall.py` | on each owner message, finds the project's memory notes that share its rare words and injects their bodies, with the notes the best one links to; the index line alone is never fed. Words only, no model: a message in one language meets a note in another only through what both carry as written — paths, identifiers; a link's scheme, a local host and bare numbers are not read |
+| `hooks/price_advice.py` | names the price of a heavy step at the call: a new task, a pull request, a push, a cycle role (CI runs, agent runs). When the owner's last message is a question with no answer yet, refuses the step once with "answer first"; the next attempt passes |
+| `hooks/stop_gate.py` | the "done" gate: on a turn whose final message claims done, runs the tests for the files this session changed and the project's `lint_command`; red refuses the turn. Files another session or the owner left in the tree are not judged, and a turn with none of its own changes runs nothing. When another run holds the machine's lock for heavy runs, the tests are skipped at once with a visible note naming the holder (what, project, branch, pid, how long), and the turn is not refused, so a red goes unseen that turn. A project's own `test_command` runs under the same lock |
 
 The Stop hook also prints the next step of the task (`bin/retainer-route.sh`, steps in `hooks/route.rules`).
 With questions off, a turn may stop only on a named ground, `handoff: <code> — <what is blocked>`:
 `destructive`, `owner-key`, `native-deny`, `self-approval`, `boundary` (or `pointless`).
 With questions on, a turn that hands a decision to the owner in prose, without the `AskUserQuestion` tool, is stopped once with a reminder to ask through the tool.
+A turn that ends on a wait for CI, a merge or a subagent, with nothing live in the session to wake it, is stopped once and pointed to `bin/retainer-wait.sh`.
 
 ## The gate
 
-`bash scripts/gate.sh` runs every check: a fast subset on commit, all of it on push and in CI.
+`bash scripts/gate.sh` runs every check: a fast subset on commit, all of it on push and in CI. With `[ci] same_host = true` a branch push leaves the test steps to CI on the pull request.
 On a diff with no logic (`bin/retainer-cycle-path.sh` answers `light`) the test steps do not run;
 the rest of the gate does.
 Steps: guard probe · `ruff` · `flake8` · `mypy --strict` · `codespell` · `import-linter` · `pytest` with
@@ -61,6 +64,7 @@ The code graph is not part of the gate. `bin/retainer-graph.sh explain "<name>"`
 | `bin/retainer-usecase-registry.sh` | the project's scenario list |
 | `bin/retainer-merge-ready.sh` | merge lock: checks green, review on this head; published as status `retainer/merge-lock` |
 | `bin/retainer-task-close.sh` | result comment, labels cleared |
+| `bin/retainer-wait.sh` | waits on CI for a commit or on a pull request and always ends: done, red or deadline |
 
 Needs Gitea or GitLab. Without a tracker the rest works and issues and merges are done by hand.
 

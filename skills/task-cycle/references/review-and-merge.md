@@ -47,9 +47,9 @@ rest of the rules the core names here.
 ## Step 8 — doc-updater: the rest
 
    **This commit moves the head and voids the step-6 review verdict.** Batch EVERY head move — the
-   doc-update and the merge with `main` — before the final role run, then run the role ONCE on the
-   resulting head and write `review-sha`. Otherwise each move needs its own round: docs and the
-   merge interleaved with runs produce six rounds where one suffices.
+   doc-update and, when the branch conflicts with `main`, the merge with it — before the final role
+   run, then run the role ONCE on the resulting head and write `review-sha`. Otherwise each move needs
+   its own round: docs and a merge interleaved with runs produce six rounds where one suffices.
 
 ## Step 9 — PR → merge: the rest
 
@@ -59,8 +59,9 @@ rest of the rules the core names here.
    diff against its merge base at the reviewed head and at the merged one; equal ids carry the
    verdict over. A conflict resolved by hand, or a `main` edit next to the task's lines, changes the
    id and asks for the round.
-   Merge with `main` just before the merge, in the same batch as the final run — an early merge
-   that changes the task's patch voids `review-sha` and forces another role run.
+   A branch that is merely behind `main` is NOT merged with it: the lock does not judge currency, and
+   every new head costs a full gate run. Merge `main` in only to resolve a conflict, in the same batch
+   as the final run — a merge that changes the task's patch voids `review-sha` and forces another round.
    **Direct push to `main` is closed BY A MECHANISM, and this is measured.** A direct push is
    rejected by the server (`pre-receive hook declined`), the `main` head does not move.
    The status check `gate / gate (pull_request)` is mandatory: the merge button is unavailable on

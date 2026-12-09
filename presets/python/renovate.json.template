@@ -1,13 +1,22 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "gitAuthor": "Renovate Bot <renovate@localhost>",
-  "includePaths": ["requirements-dev.txt", ".gitea/workflows/renovate.yml"],
+  "includePaths": ["requirements-dev.txt", ".gitea/workflows/renovate.yml", ".gitea/workflows/gate.yml"],
+  "github-actions": { "enabled": false },
   "customManagers": [
     {
       "customType": "regex",
       "managerFilePatterns": ["/(^|/)\\.gitea/workflows/renovate\\.yml$/"],
       "matchStrings": ["renovate@(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
       "depNameTemplate": "renovate",
+      "datasourceTemplate": "npm"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/(^|/)\\.gitea/workflows/gate\\.yml$/"],
+      "matchStrings": [
+        "npm (?:install|i) +(?:-g|--global) +(?<depName>(?:@[\\w.-]+/)?[\\w.-]+)@(?<currentValue>\\d+\\.\\d+\\.\\d+(?:-[\\w.-]+)?)"
+      ],
       "datasourceTemplate": "npm"
     }
   ],

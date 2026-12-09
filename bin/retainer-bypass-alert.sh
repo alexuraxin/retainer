@@ -70,6 +70,10 @@ try:
             # but stays in the log: "guard was probed" and "was not" must differ.
             if entry.get("probe") is True:
                 continue
+            # A red gate run is work, not a push against the guard: not counted, but it stays in
+            # the log and the digest.
+            if entry.get("reason") == "gate-failed":
+                continue
             ts = str(entry.get("ts", ""))
             # Compare the FULL stamp, not its date: a boundary may be second-precise. Truncated to a
             # date, an entry sorted lexicographically below a same-day timestamped boundary and the

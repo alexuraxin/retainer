@@ -134,11 +134,31 @@ BLOCKS = (
     ),
     ('boundaries "what not to do"', r"boundaries|not to do|outside the task|out of scope"),
 )
-# Address in code: `path/file.ext:NUMBER`. A pitfall found by READING always has an address; a
-# presumed one does not. The negative lookbehind cuts off `host:port` in links — otherwise any
-# tracker
-# link would count as grooming, and that is the most common kind of comment in this same thread.
-CODE_REF = re.compile(r"(?<![:/\w])[\w./-]+\.[a-zA-Z]{1,6}:\d+")
+# A dotfile name: `.gitignore`, `.git-blame-ignore-revs`, `.env.example`. The dot follows no word
+# character (`notes.markdown` is not `.markdown`), no other dot (`later...afterwards` is not
+# `.afterwards`) and no glob star (`tests/*.sh` is not `.sh`), and a letter comes first (`.5
+# seconds` is not a file). Any number of dot segments of any length follow, so `.env.example` is
+# its own name, not `.env`; a sentence-final dot is not part of the name. The name ends where it
+# ends: no dash and no dot segment may follow it, so a directory such as `.claude-plugin/` or
+# `.config.d/` is never cut back to a shorter name (`.claude`, `.config`) that would pass for a
+# file. Groups stay non-capturing: `_claims` reads the token's groups by position.
+DOTFILE = r"(?<![\w.*])\.[a-zA-Z][\w-]*(?:\.\w+)*(?!-|\.\w)"
+# Names a project keeps with no extension at all. A closed list, read in the files block only: an
+# open form ("any word") would take the prose that stands next to the paths there, and
+# `[A-Z][a-z]+file` would take "Profile". The left edge keeps `prod.Dockerfile` and
+# `my_Dockerfile` from claiming `Dockerfile`, the right one `Dockerfile-prod`.
+KNOWN_NAMES = (
+    r"(?<![\w.])(?:Makefile|Dockerfile|Containerfile|Gemfile|Procfile|Rakefile|Jenkinsfile"
+    + r"|Vagrantfile|Justfile)(?!-)"
+)
+# Address in code: `path/file.ext:NUMBER` or `path/.dotfile:NUMBER`. A pitfall found by READING
+# always has an address; a presumed one does not. The negative lookbehind cuts off `host:port` in
+# links — otherwise any tracker link would count as grooming, and that is the most common kind of
+# comment in this same thread. A known extensionless name is not an address here: `Makefile:12`
+# reads as prose as easily as a file.
+CODE_REF = re.compile(
+    rf"(?<![:/\w])(?:[\w./-]+\.[a-zA-Z]{{1,6}}|(?:[\w./-]*/)?{DOTFILE}):\d+",
+)
 # A dependency counts only when the number stands NEXT to a marker word. Otherwise "after all this
 # history … #212" in a neighbouring sentence would read as a blocker.
 DEP_NEAR = re.compile(
@@ -156,14 +176,15 @@ DEP_NEAR = re.compile(
 # punctuation may stand right before a word — so the mention claims the whole
 # file, never its first place alone. A line anchor of a web view (`pay.py#L120`) is lines, not a
 # section, and claims the whole file too.
-# File NAME: the last path segment, necessarily with an extension. The extension cuts off both
-# directories (`app/core/services/`) and prose like "yes/no", "form/template" — otherwise they
+# File NAME: the last path segment in one of three forms — a name with an extension, a dotfile
+# (`DOTFILE`), or a known extensionless name (`KNOWN_NAMES`). The forms cut off both directories
+# (`app/core/services/`, `.github/`) and prose like "yes/no", "form/template" — otherwise they
 # would land in the file list and give false collisions. A name without directories — because one
 # task writes `process_mirror.html` and a neighbour the full path to the same file, and a
 # comparison by spelling would miss that collision. The class `[\w.-]` does not take a slash, so
 # the match already starts after the last separator.
 PLACE_TOKEN = re.compile(
-    r"([\w.-]+\.[a-zA-Z]{1,6})(?![\w/])"
+    rf"([\w.-]+\.[a-zA-Z]{{1,6}}|{DOTFILE}|{KNOWN_NAMES})(?![\w/])"
     # The first line is read by a lookahead, so the last-line group holds a lone line as well.
     r"(?:(?::(?=(\d+))(?:\d{1,5}[-–])?(\d{1,5})|(#(?![Ll]\d)[\w-]+(?![\w-])))"
     # Nothing that reads as another place may follow on the line: see the comment above.

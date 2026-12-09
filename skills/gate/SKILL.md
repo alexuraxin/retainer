@@ -29,7 +29,9 @@ holds; how many steps exactly and in what order — only the script knows.
 
 ## Two levels, one check
 
-The same gate hangs on the **`pre-push` hook** AND in **CI** (a from-scratch environment).
+The same gate hangs on the **`pre-push` hook** AND in **CI** (a from-scratch environment). Where CI
+runs on this same machine, the project declares `[ci] same_host = true`: a branch push then runs the
+gate without its test steps, the summary says so, and CI on the pull request runs them.
 
 - The hook is faster and catches earlier — the **first line**.
 - The guarantee is **CI**: `git push --no-verify` bypasses the hook entirely, and the hook itself is

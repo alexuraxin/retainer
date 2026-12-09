@@ -2,9 +2,17 @@
 # retainer: merge lock — may THIS pull request be merged right now.
 #
 #   retainer-merge-ready.sh <owner/repo> <PR number>
+#   retainer-merge-ready.sh <owner/repo> <PR number> --pre-push <sha>
 # exit 0 — merging is allowed (PR open, no conflicts, checks green)
 # exit 1 — merging is not allowed (reason on stdout)
 # exit 2 — usage / tracker did not answer / no token (fail-closed: tracker silence is not permission)
+#
+# PRE-PUSH MODE judges a head that is not on the server yet: the one a push into the PR's branch is about
+# to send. It asks only what the push itself can still fix — the journal fragment, the manifest, the
+# fragment name, the ticked criteria and the result report — and answers 0 when none of them refuses.
+# What only the server can judge about the new head is left to the lock at the merge: mergeability,
+# the review record and the checks. The file list comes from the local tree (run from its root): the
+# diff of <sha> from its merge base with the freshly fetched base branch.
 #
 # The token is read from a file; its value is NEVER printed — not in debug output, not in an error.
 set -uo pipefail
@@ -12,9 +20,20 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=bin/retainer-config.sh
 . "$ROOT/bin/retainer-config.sh"
 
-REPO="${1:-}"; PR="${2:-}"
-case "$REPO" in */*) ;; *) echo "usage: retainer-merge-ready.sh <owner/repo> <PR number>" >&2; exit 2 ;; esac
-case "$PR" in ''|*[!0-9]*) echo "usage: retainer-merge-ready.sh <owner/repo> <PR number>" >&2; exit 2 ;; esac
+usage(){
+  echo "usage: retainer-merge-ready.sh <owner/repo> <PR number> [--pre-push <sha>]" >&2
+  exit 2
+}
+REPO="${1:-}"; PR="${2:-}"; PUSH_SHA=""
+case "$REPO" in */*) ;; *) usage ;; esac
+case "$PR" in ''|*[!0-9]*) usage ;; esac
+if [ $# -gt 2 ]; then
+  [ $# -eq 4 ] && [ "$3" = --pre-push ] || usage
+  # Resolved to the full commit here, once: a name or a short form would be read differently by each
+  # git call below, and an unknown one leaves nothing to judge.
+  PUSH_SHA="$(git rev-parse --verify --quiet "$4^{commit}" 2>/dev/null)" || {
+    echo "pushed head «$4» is not a commit of this tree — not checked"; exit 2; }
+fi
 
 API="$(retainer_cfg tracker_url http://localhost:3000)/api/v1"
 TOKEN="$(retainer_token)"
@@ -23,7 +42,18 @@ TOKEN="$(retainer_token)"
 # The wait is one number with one home: a slow endpoint and a dead one need different patience, and
 # a literal in two call sites drifts.
 API_TIMEOUT="${RETAINER_API_TIMEOUT:-15}"
-api(){ curl -s --max-time "$API_TIMEOUT" -H "Authorization: token $TOKEN" "$API/$1" 2>/dev/null; }
+# `-L`: a renamed owner answers its old path with a 307 and an HTML body, which every parser below
+# would read as "not parsed". The redirect is the tracker's own answer to where the repository lives.
+api(){ curl -s -L --max-time "$API_TIMEOUT" -H "Authorization: token $TOKEN" "$API/$1" 2>/dev/null; }
+# tracker_git <git args…> — git against the tracker's repository: the token rides as a header (no
+# credential helper is asked), and a transfer that stalls ends after the same wait as an API call.
+tracker_git(){
+  GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=3 \
+    GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token $TOKEN" \
+    GIT_CONFIG_KEY_1=http.lowSpeedLimit GIT_CONFIG_VALUE_1=1 \
+    GIT_CONFIG_KEY_2=http.lowSpeedTime GIT_CONFIG_VALUE_2="$API_TIMEOUT" \
+    git "$@"
+}
 
 # A request that timed out or was refused leaves EMPTY stdout, and the parsers below read empty as
 # "the answer was not parsed" — a diagnosis that sends the reader into a correct parser instead of to
@@ -44,21 +74,20 @@ require_answer "$pr_json" "about PR #$PR"
 # Gitea returns an error as VALID json (`{"message":"not found"}`, 401 etc.), so "not parsed" is
 # caught not only by a parser exception. The sign of a real PR answer is the key `state`. Without it
 # this is an error message, not a PR, and reading it as "no checks" would permit a merge on an error.
-read -r state merged mergeable sha base_ref base_sha merge_base <<EOF
+read -r state merged mergeable sha base_ref base_sha <<EOF
 $(printf '%s' "$pr_json" | python3 -c '
 import json, sys
 try:
     d = json.load(sys.stdin)
 except Exception:
-    print("? ? ? ? ? ? ?"); sys.exit()
+    print("? ? ? ? ? ?"); sys.exit()
 if not isinstance(d, dict) or "state" not in d:
-    print("? ? ? ? ? ? ?"); sys.exit()
+    print("? ? ? ? ? ?"); sys.exit()
 head = d.get("head") or {}
 base = d.get("base") or {}
 print(d.get("state") or "?", str(d.get("merged", False)).lower(),
       str(d.get("mergeable", False)).lower(), head.get("sha") or "?",
-      base.get("ref") or "?", base.get("sha") or "?",
-      d.get("merge_base") or "?")
+      base.get("ref") or "?", base.get("sha") or "?")
 ')
 EOF
 
@@ -68,6 +97,10 @@ EOF
 [ "$sha" = "?" ] && { echo "PR #$PR names no head commit — check status cannot be asked, do not merge"; exit 2; }
 [ "$merged" = true ] && { echo "PR #$PR is already merged"; exit 1; }
 [ "$state" = open ] || { echo "PR #$PR is not open (state: $state)"; exit 1; }
+# Mergeability and the review record are about the head ON THE SERVER, which a push is about to replace:
+# the pre-push mode skips both, and the lock asks them again of the new head at the merge. The block is
+# not indented: the python and the heredocs inside it start at column 0.
+if [ -z "$PUSH_SHA" ]; then
 [ "$mergeable" = true ] || { echo "PR #$PR does not merge automatically — conflicts or branch protection"; exit 1; }
 
 # ── identity of the reviewed and the merged ────────────────────────────────────
@@ -204,11 +237,7 @@ same_patch(){
   local dir rc=1 rev base_r base_h id_r id_h
   dir="$(mktemp -d 2>/dev/null)" || return 1
   if git -C "$dir" init -q 2>/dev/null \
-     && GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=3 \
-        GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token $TOKEN" \
-        GIT_CONFIG_KEY_1=http.lowSpeedLimit GIT_CONFIG_VALUE_1=1 \
-        GIT_CONFIG_KEY_2=http.lowSpeedTime GIT_CONFIG_VALUE_2="$API_TIMEOUT" \
-        git -C "$dir" fetch -q "${API%/api/v1}/$REPO.git" "$base_ref:refs/lock/base" "$2:refs/lock/head" 2>/dev/null \
+     && tracker_git -C "$dir" fetch -q "${API%/api/v1}/$REPO.git" "$base_ref:refs/lock/base" "$2:refs/lock/head" 2>/dev/null \
      && rev="$(git -C "$dir" rev-parse --verify --quiet "$1^{commit}")" \
      && base_r="$(git -C "$dir" merge-base refs/lock/base "$rev")" \
      && base_h="$(git -C "$dir" merge-base refs/lock/base refs/lock/head)"; then
@@ -251,6 +280,7 @@ for row in rows:
   [ -n "$newer" ] && { echo "  arrived after the verdict:"; printf '%s\n' "$newer"; }
   exit 1
 fi
+fi  # end of the server-head checks
 
 # ── the release does not rest on the memory of the PR author ───────────────────
 # The CHANGELOG header rule: "change a rule/regulator/guard → an entry in the journal". It is broken
@@ -295,7 +325,42 @@ esac
 # So the end of the list is recognized by a page SHORTER than the first, not by an empty one:
 # otherwise a full list spends an extra request, and the ceiling fires one earlier than declared.
 fpage=1; frows=""; fbroken=0; ftrunc=0; fsize=0
-while :; do
+
+# The pre-push file list: the pushed head against its merge base with the base branch fetched NOW. A
+# stale local `origin/main` would move the merge base back after a merge of main into the branch, and
+# main's own edits — executables with fragments since released — would read as this branch's. The
+# base lands in a ref of this run's own, deleted after the merge base is read: the user's FETCH_HEAD
+# and remote-tracking refs stay as they were. Names come NUL-separated (a quoted non-ASCII path would
+# not match a registry prefix), and git's status letters become the tracker's words, which the checks
+# below compare: a rename is `renamed` under its new name, not an added fragment.
+push_rows(){
+  local base ref="refs/retainer-lock/base-$$" rc=0
+  # An unparsed base (`?`) needs no guard of its own: `refs/heads/?` is not a ref name, and the fetch fails.
+  tracker_git fetch -q --no-tags --no-write-fetch-head "${API%/api/v1}/$REPO.git" \
+    "+refs/heads/$base_ref:$ref" 2>/dev/null || return 1
+  base="$(git merge-base "$ref" "$PUSH_SHA" 2>/dev/null)" || rc=1
+  git update-ref -d "$ref" 2>/dev/null
+  [ "$rc" = 0 ] || return 1
+  git diff --no-ext-diff --name-status -z -M "$base" "$PUSH_SHA" | python3 -c '
+import sys
+
+WORDS = {"A": "added", "D": "deleted", "R": "renamed"}
+parts = sys.stdin.buffer.read().decode("utf-8", "surrogateescape").split("\0")
+i = 0
+while i < len(parts) and parts[i]:
+    letter = parts[i][0]
+    # A rename carries two paths, the old one first; the tracker names the new one.
+    i += 3 if letter == "R" else 2
+    print("%s\t%s" % (WORDS.get(letter, "changed"), parts[i - 1]))
+'
+}
+if [ -n "$PUSH_SHA" ]; then
+  frows="$(push_rows)" || {
+    echo "PR #$PR: base branch «${base_ref}» not fetched or pushed head not diffable — not checked"
+    exit 2
+  }
+fi
+while [ -z "$PUSH_SHA" ]; do
   if [ "$fpage" -gt "$RELEASE_MAX_PAGES" ]; then ftrunc=1; break; fi
   fout="$(api "repos/$REPO/pulls/$PR/files?limit=100&page=$fpage" | python3 -c '
 import json, sys
@@ -337,7 +402,11 @@ fnames="$(printf '%s\n' "$frows" | cut -f2-)"
 if [ -z "$fnames" ]; then
   # A PR without a single file is not "rule not touched" but an unreadable answer: an empty list would
   # give permission from the most broken state.
-  echo "PR #$PR: tracker returned an empty list of changed files — release discipline NOT checked"
+  if [ -n "$PUSH_SHA" ]; then
+    echo "PR #$PR: pushed head changes no file against «${base_ref}» — release discipline NOT checked"
+  else
+    echo "PR #$PR: tracker returned an empty list of changed files — release discipline NOT checked"
+  fi
   exit 2
 fi
 
@@ -397,7 +466,9 @@ releases_plugin(){                       # 0 — does not release (no manifest) 
   [ "$base_sha" = "?" ] && return 1      # base not parsed: nothing to ask, judge strictly
   local body code
   body="$(mktemp)"
-  code="$(curl -s --max-time "$API_TIMEOUT" -o "$body" -w '%{http_code}' \
+  # `-L` as in api(): through a renamed owner's 307 the code is the final answer's, so a missing
+  # manifest still reads 404 and a 307 never stands in for "releases".
+  code="$(curl -s -L --max-time "$API_TIMEOUT" -o "$body" -w '%{http_code}' \
     -H "Authorization: token $TOKEN" \
     "$API/repos/$REPO/contents/.claude-plugin/plugin.json?ref=$base_sha" 2>/dev/null)"
   rm -f "$body"
@@ -565,45 +636,23 @@ print("none")
   esac
 done
 
-# ── is the branch base current? ────────────────────────────────────────────────
-# A green status belongs to the branch HEAD, not to the merge result. If the base moved, the run
-# checked what already existed, not what will result: one branch introduces a mechanical rule, another
-# at the same time introduces its violation, there is no text conflict, both PRs are green — main is red.
-# The check stands BEFORE the statuses on purpose: otherwise the lock first says "green", and a stale
-# base reads as a nitpick after the permission.
+# The pre-push mode ends here: what follows — the base branch and the checks — is about the head the
+# server holds and the runs it has made, and the new head has neither yet.
+if [ -n "$PUSH_SHA" ]; then
+  echo "PR #$PR: pushed head ${PUSH_SHA:0:7} carries no reason the push can fix — the lock judges the rest at the merge"
+  exit 0
+fi
+
+# The base currency is NOT judged here. A semantic clash of two green branches is caught right after
+# the merge: the run on the base branch goes full whenever the merge does not carry the tree its pull
+# request tested (`retainer-ci-scope.sh`). A project that wants currency before the merge switches it
+# on in its tracker's branch protection.
 #
-# Compared: `merge_base` from the PR answer — the actual branching point — against the head of the
-# base branch itself. They differ: the base moved after the branch left it. NOT `base.sha`: this
-# tracker returns the live tip of the base branch in that field, so comparing it would be the tip
-# against itself and could never refuse. Not parsed — fail-closed, as everywhere here.
-#
-# `base.sha` is not judged here — its only consumer `releases_plugin` judges "?" itself,
-# earlier in the run.
+# The base branch must still be named: `same_patch` fetches it, and an answer without it is not a PR
+# answer to judge (fail-closed, as everywhere here).
 if [ "$base_ref" = "?" ]; then
-  echo "PR #$PR: base branch not named in the tracker answer — base currency cannot be checked, do not merge"
+  echo "PR #$PR: base branch not named in the tracker answer — do not merge"
   exit 2
-fi
-if [ "$merge_base" = "?" ]; then
-  echo "PR #$PR: branching point not named in the tracker answer — base currency cannot be checked, do not merge"
-  exit 2
-fi
-base_head="$(api "repos/$REPO/branches/$base_ref" | python3 -c '
-import json, sys
-try:
-    d = json.load(sys.stdin)
-except Exception:
-    print("?"); sys.exit()
-if not isinstance(d, dict):
-    print("?"); sys.exit()
-print(((d.get("commit") or {}).get("id")) or "?")
-')"
-[ "$base_head" = "?" ] && { echo "PR #$PR: head of branch $base_ref not read — do not merge"; exit 2; }
-if [ "$(printf '%s' "$merge_base" | cut -c1-7)" != "$(printf '%s' "$base_head" | cut -c1-7)" ]; then
-  echo "PR #$PR: base is behind $base_ref — the run checked the branch head, not the merge result"
-  echo "  branching point: $merge_base"
-  echo "  $base_ref now:   $base_head"
-  echo "  merge $base_ref in (or rebase) and run the suite AGAIN: a run before that does not count"
-  exit 1
 fi
 
 # Check status by the head commit, EXCLUDING the context this lock publishes its own verdict under.

@@ -36,6 +36,14 @@ With `ask_owner = auto` the same judge reminds instead of refusing: a turn that 
 to the owner in prose, unless the question tool was the last tool the turn called, is blocked
 once with the reason "ask it through the tool". No work in the tree is required here: a report
 turn is where owner decisions live.
+
+A third judge reads the turn's ending for a wait on a MACHINE event — CI, a merge, a subagent — and
+refuses it once when the transcript shows nothing that will wake the session: no background
+`retainer-wait.sh` inside its deadline, no background agent, monitor or scheduled wakeup still
+pending, no idle notice subscribed. It refuses a turn once, by a mark of its own rather than a
+budget or `stop_hook_active`: its refusal asks for a launch, not a fix; a wait on a person or a
+peer, which no launch fits, must not be refused twice; and `stop_hook_active` is raised by any
+judge's refusal, so after a red suite it would have kept this judge silent.
 """
 
 from __future__ import annotations
@@ -69,11 +77,22 @@ BUDGET_MAX = 3
 # Strictly below the hook's own timeout: else it is killed before it can speak. The lint and the
 # tests share it: the lint runs first, the tests get what is left.
 SUITE_TIMEOUT = 540
-# How long a run waits for a host-wide suite slot before it gives up and runs nothing: a third of
-# the time it has, so a queue behind CI jobs ends inside the ceiling, not as a false red on it.
-SLOT_SHARE = 3
-# The engine runner's exit when the slot wait passed with every slot busy and nothing ran.
+# How long a run waits for the host-wide lock for heavy runs before it gives up and runs nothing:
+# not at all. A turn's end does not queue behind another session's suite or a CI job.
+SLOT_GIVEUP = "0"
+# The exit of the engine runner and of the lock's `run` wrapper when the lock was busy.
 SLOTS_BUSY_CODE = 3
+# The lock's wrapper for a project's own test command, and the file where a give-up names the
+# holder: the side channel tells a busy lock from the project command's own exit 3.
+LOCK_SCRIPT = "retainer-host-lock.sh"
+BUSY_FILE_VAR = "RETAINER_LOCK_BUSY_FILE"
+HELD_BY = "held by "
+# What the wrapper says on the same channel when the command is not there to run.
+UNSTARTED = "cannot start"
+# SIGKILL, for the whole process group of a run over its ceiling; POSIX fixes the number at 9.
+KILL_SIGNAL = 9
+# How long a killed run is given to be reaped: its pipes close as soon as the group is gone.
+REAP_SECONDS = 5
 # Parts of one message (reasons, the route, the red runs of a refusal) are set apart by a blank
 # line.
 PARAGRAPH = "\n\n"
@@ -181,13 +200,13 @@ NO_MIRROR_MATCH = (
 NO_RUNNER = "Tests are matched, but there is nothing to run them with"
 BAD_COMMAND = "The run command is declared but cannot be parsed"
 NOT_STARTED = "The test runner is declared but did not start"
-# A skip, not a red: the machine was full for the whole wait and the turn's tests did not run, so a
-# red stays unseen this turn. Said to the human on every turn it happens, a document-only turn
-# included, and to the agent once per session.
-SLOTS_BUSY = (
-    "Tests not run: all suite slots on this machine stayed busy for the whole wait;"
-    " the full suite runs once per PR"
-)
+# A skip, not a red: another run held the machine's lock for heavy runs and the turn's tests did
+# not run, so a red stays unseen this turn. Said to the human on every turn it happens, a
+# document-only turn included, and to the agent once per session. The said reason starts with this
+# text and names the holder after it, so every place that keys on the reason compares through
+# `_busy`.
+SLOTS_BUSY = "Tests not run: the lock for heavy runs on this machine is held by another run"
+BUSY_TAIL = "the full suite runs once per PR"
 # The lint runner has its own words: a broken lint setting named as the test command would send
 # the owner to fix a healthy key.
 BAD_LINT = "The lint command is declared but cannot be parsed"
@@ -264,15 +283,21 @@ HANDOFF_TAIL = 300
 # request: `подтверди` matched `подтвердил`. Whole forms in alternation, never a class:
 # a Cyrillic class behaves differently across the tools this project runs. The boundary is written
 # as a lookaround, not `\b`: a form ending in a dash has no word boundary after it at all.
-# The formal (plural "you") forms are the address the agent actually uses with the owner. Each was
-# taken only where every tail sample of it in the corpus was a handoff; the counts, and the forms
-# left out for false hits, live in the task that added them, for the reason given above.
+# The formal (plural "you") forms are the address the agent actually uses with the owner; the
+# informal one comes back with the forms that ask for the owner's ok. Each was taken where every
+# tail sample of it in the corpus was a handoff, except "with your ok", which also ends a report of
+# an act already done and is kept because a missed handoff costs the owner a decision while a false
+# hit costs one reminder under `auto`, or one refusal within its budget under `off`. The counts,
+# the corpus, and the forms left out for false hits live in the task that added them, for the
+# reason given above.
 WAIT_FORMS = re.compile(
     r"(?<!\w)(?:жду\s+тво\w+|жду\s+[«\"']?ок|жду\s+от\s+тебя|да[ёе]шь\s+[«\"']?ок"
     r"|дай\s+[«\"']?ок|подтверди|как\s+решишь|что\s+выбираешь|тво[йё]\s+выбор"
     r"|тво[ёе]\s+решение|решать\s+тебе|скажи,\s+и|скажешь\s+—"
+    r"|с\s+твоего\s+[«\"']?ок|нуж(?:ен|но)\s+тво[йёе]\s+[«\"']?ок"
     r"|скажите|скажете|жду\s+ваш\w+|жду\s+от\s+вас|подтвердите|поправьте|решать\s+вам"
     r"|что\s+выбираете|решени\w*\s+(?:\w+\s+)?за\s+вами|с\s+вашего\s+[«\"']?ок"
+    r"|нуж(?:ен|но)\s+ваше?\s+[«\"']?ок"
     r"|waiting\s+for\s+you|let\s+me\s+know|your\s+call|up\s+to\s+you)(?!\w)",
     re.IGNORECASE,
 )
@@ -281,6 +306,86 @@ WAIT_FORMS = re.compile(
 # question above it would fall out of the last line and, with a path line between, out of the
 # tail window too.
 SETTINGS_LINE = re.compile(r"^settings — \S*retainer-settings\.html$")
+# Wait forms for a MACHINE event — CI, a merge, a subagent — read in the same tail window. Taken
+# from the turn endings of this machine's transcripts, where every tail sample of these forms was a
+# wait on an event; the counts live in the task, as for the owner forms. The owner's side stays
+# with `WAIT_FORMS`: a turn it claims never reaches this pattern (`_asks` stands first), so the
+# lookahead after `жду` names only the two objects that pattern leaves out. A negated wait —
+# "больше ничего не жду", "no longer waiting for CI" — is a report, not a wait.
+# retainer:allow-prose — the next lines quote the DATA the pattern matches, not prose
+MACHINE_WAIT = re.compile(
+    r"(?<!\w)(?:(?<!не\s)жду(?!\s+(?:тебя|вас)(?!\w))"
+    r"|дождусь|(?<!longer\s)waiting\s+(?:for|on)|(?:продолжу|вернусь),?\s+когда"
+    r"|уведомлени\w*\s+прид[её]т|will\s+be\s+notified)(?!\w)",
+    re.IGNORECASE,
+)
+# The one waiter that always ends, recognised by its name in a background command.
+WAITER_SCRIPT = "retainer-wait.sh"
+WAITER_DEADLINE = re.compile(r"--deadline\s+(\d+)")
+WAITER_DEFAULT_MINUTES = 45
+# A Monitor call expires when the harness says it does: in 5 minutes when it names no timeout, and
+# never later than 30 whatever it names.
+MONITOR_DEFAULT_MS = 300_000
+MONITOR_MAX_MS = 1_800_000
+# A waker that ends only by a notice — an agent, a peer's idle report — counts for an hour at most:
+# a notice lost to a restart must not silence the judge for the rest of the session.
+NOTICE_CEILING = 3600
+# The mark of the turn this judge already refused, per session: `stop_hook_active` is raised by any
+# judge's refusal, so it cannot tell whether THIS one has spoken.
+WAITLESS_SLOT = "waitless-{0}"
+# Seconds past a waker's own end before it counts as dead: its last poll, its exit and the notice.
+WAKE_GRACE = 120
+# A transcript time, as the harness writes it: UTC, with a fraction of a second.
+STAMP = re.compile(r"^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d(?:\.\d+)?)Z$")
+DAY_SECONDS = 86400
+# Civil-date arithmetic, years counted from March: an era of 400 years holds 146097 days, the
+# days before each month from January on, and 719468 days from 0000-03-01 to 1970-01-01.
+ERA_YEARS = 400
+ERA_DAYS = 146097
+YEAR_DAYS = 365
+MONTH_STARTS = (
+    306,
+    337,
+    0,
+    31,
+    61,
+    92,
+    122,
+    153,
+    184,
+    214,
+    245,
+    275,
+)
+EPOCH_SHIFT = 719468
+TRANSCRIPT_KEY = "transcript_path"
+# How the harness says a background call ended: a notice naming the call's tool-use-id, in any
+# of three carriers — a user record, a queued command, a queue operation — so every record is
+# searched.
+NOTICE_ID = re.compile(r"<tool-use-id>([^<\s]+)</tool-use-id>")
+# An interim notice: the agent stopped with background work of its own and will resume, so its
+# waker is still live although the notice says `completed`.
+INTERIM = "waiting on its own background work"
+IDLE_NOTICE = re.compile(r"\[Cross-session idle notice\] \"([^\"]+)\"")
+# The acks that make a call a background one: a launched agent, and an agent resumed by a message —
+# whose notice then carries the message's own tool-use-id.
+AGENT_ACK = "Async agent launched"
+BASH_ACK = "running in background"
+# The key a tool's answer names its call by.
+ANSWERS = "tool_use_id"
+RESUMED_ACK = "Resuming agent"
+WAITLESS = (
+    "This turn ends on a wait for a machine event, and nothing in this session can wake it: no"
+    " background `retainer-wait.sh` within its deadline, no background agent, monitor or"
+    " scheduled wakeup still pending, no idle notice subscribed. A hand-written background poll"
+    " does not count: its end test is what never fired before. Start the waiter in the background"
+    " and end the turn — `{waiter} ci <owner/repo> <sha>` or `{waiter} pr <owner/repo> <N>`, with"
+    " `run_in_background` — or poll in the foreground inside this turn with `--deadline 9`, under"
+    " the 600 s cap of a"
+    " foreground call. On GitLab the waiter does not apply: poll the pipeline in the foreground"
+    " inside the turn. If the wait is on a person or a peer session whose message will wake this"
+    " one, say so in one line and end the turn: this turn is not refused twice."
+)
 # How a legitimate ground is put before the owner, shared by every text naming the handoff form.
 # It names the one excluded code rather than the list, so it cannot drift from HANDOFF_CODES and
 # does not offer a spent `boundary` back. No braces: two of its carriers go through `.format`.
@@ -360,7 +465,9 @@ HANDOFF_SLOT = "handoff-{0}"
 
 # Reasons the key hint does not fit: the test is simply absent and setup is not at fault, or the
 # broken setting is a different one — the advice would send to fix a healthy config.
-NO_HINT = frozenset((NO_MATCH, NOT_UNIQUE, NO_MIRROR_MATCH, BAD_POLICY, SLOTS_BUSY))
+# The skip on a busy lock carries no hint either: `_message` tells it by `_busy`, since its text
+# names the holder.
+NO_HINT = frozenset((NO_MATCH, NOT_UNIQUE, NO_MIRROR_MATCH, BAD_POLICY))
 # Reasons that are said regardless of whether other targets were found: a broken setting and
 # a target dropped by weight. Both mean the changed module's tests were NOT run — silence here
 # would pass the turn off as checked.
@@ -1505,38 +1612,61 @@ def _run_suite(
     repo: Path,
     command: list[str],
     limit: int | None = None,
+    busy: Path | None = None,
 ) -> tuple[int | None, str]:
     """Run a command within `limit` seconds. Code and output tail; NOT_RUN — it did not start.
 
     The code of a foreign command is not interpreted: non-zero is red. Each runner has its own code
     semantics, and declaring some of them "does not count" means passing a broken
     tool off as a passed check. No limit — the whole `SUITE_TIMEOUT`, read at the call; a limit
-    spent before the start is an overrun at once, red like any other.
+    spent before the start is an overrun at once, red like any other. `busy` is where the lock
+    names its holder when it gives up.
     """
     budget = SUITE_TIMEOUT if limit is None else limit
     # Both caps, one value: a current runner gives up and runs nothing, a runner copy older than
     # the give-up still ends its wait as a run instead of queueing past the ceiling.
-    wait = str(budget // SLOT_SHARE)
+    env = {**os.environ, "SUITE_SLOT_GIVEUP": SLOT_GIVEUP, "SUITE_SLOT_WAIT": SLOT_GIVEUP}
+    if busy is not None:
+        env[BUSY_FILE_VAR] = str(busy)
     try:
-        done = subprocess.run(
+        # The run is its own process group: an overrun kills the group, the lock's wrapper and
+        # the command under it alike, so neither outlives the ceiling.
+        run = subprocess.Popen(
             command,
             cwd=str(repo),
-            env={**os.environ, "SUITE_SLOT_GIVEUP": wait, "SUITE_SLOT_WAIT": wait},
-            capture_output=True,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
-            timeout=budget,
-            check=False,
+            start_new_session=True,
         )
-    except subprocess.TimeoutExpired:
-        # A hung run is red: it happened and overran, rather than "did not start".
-        return (1, "the run did not fit in the allotted time")
     except (OSError, ValueError, subprocess.SubprocessError):
         # ValueError arrives from the launch seam itself: a command containing a NUL byte is not
         # passed to the process. This is "the runner did not start", not a hook crash — the gate
         # must
         # state a verdict, not vanish.
         return (NOT_RUN, "")
-    return (done.returncode, (done.stdout or "") + (done.stderr or ""))
+    return _finish(run, budget)
+
+
+def _finish(run: subprocess.Popen[str], budget: int) -> tuple[int | None, str]:
+    """Wait for a started run within its budget; over it, the whole group is killed — red."""
+    with run:
+        try:
+            out, err = run.communicate(timeout=budget)
+        except subprocess.TimeoutExpired:
+            # A hung run is red: it happened and overran, rather than "did not start".
+            _kill_group(run)
+            return (1, "the run did not fit in the allotted time")
+    return (run.returncode, (out or "") + (err or ""))
+
+
+def _kill_group(run: subprocess.Popen[str]) -> None:
+    """Kill a run's whole process group and reap it; a group already gone is not an error."""
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(run.pid, KILL_SIGNAL)
+    with contextlib.suppress(subprocess.SubprocessError, OSError):
+        run.communicate(timeout=REAP_SECONDS)
 
 
 def _scope(event: Event) -> Scope | None:
@@ -1684,7 +1814,7 @@ def _policy(repo: Path) -> str | None:
 
 def _handed(event: Event, repo: Path) -> bool:
     """Did THIS turn hand work out, with no mark from the registry declaring its ground?"""
-    said = str(event.get("last_assistant_message") or "")
+    said = _last_said(event)
     return bool(said) and _asks(said) and not _grounded(event, repo)
 
 
@@ -1717,8 +1847,7 @@ def _asked_tool(event: Event) -> bool | None:
     call nothing followed — a question dismissed and restated in the text — covers the ending.
     No evidence is no transcript named, or one holding no records at all.
     """
-    named = str(event.get("transcript_path") or "")
-    records = _records(Path(named)) if named else []
+    records = _transcript(event)
     if not records:
         return None
     calls = [name for record in _turn(records) for name in _tools(record)]
@@ -1758,6 +1887,280 @@ def _tools(record: dict[str, object]) -> list[str]:
     blocks = _blocks(record) or []
     names = [block.get("name") for block in blocks if isinstance(block, dict)]
     return [str(name) for name in names if name]
+
+
+# ── the machine-wait judge: a turn that ends on a wait nothing can end ──────────────────────────
+# A call as the transcript holds it: its record's position, the tool_use block, the record's time.
+Call = tuple[int, dict[str, object], str]
+# Idle reports: the record position and the session named.
+Idle = tuple[tuple[int, str], ...]
+# What the session was told, read once: the ids whose end was noticed, each call's answer by id,
+# and the idle reports.
+Hearing = tuple[frozenset[str], dict[str, str], Idle]
+
+
+def _waitless(event: Event) -> bool:
+    """The machine-wait judge: was the turn refused for ending on a wait with no live waker?
+
+    Once per turn, by its own mark. Silent with no transcript, as the reminder is: no records is
+    no evidence either way.
+    """
+    if not _waits(_last_said(event)):
+        return False
+    records = _transcript(event)
+    now = _clock(event)
+    if not records or now is None or _lifted(event) or _woken(records, now):
+        return False
+    if not _first_refusal(event, records):
+        return False
+    waiter = " ".join(_engine(WAITER_SCRIPT))
+    return _block(WAITLESS.format(waiter=waiter))
+
+
+def _first_refusal(event: Event, records: Records) -> bool:
+    """Mark this turn as refused; False when it already was.
+
+    The turn is told by where it starts in the transcript: a refusal and the re-entry it causes
+    share that start, and the owner's next message moves it.
+    """
+    turn = str(len(records) - len(_turn(records)))
+    mark = STATE / WAITLESS_SLOT.format(_slot(event))
+    with contextlib.suppress(OSError):
+        if mark.read_text() == turn:
+            return False
+    if not _mark_kept(mark, turn):
+        # No mark can be kept: the harness's own re-entry flag is the only once-guard left.
+        return not event.get(REENTRY)
+    return True
+
+
+def _mark_kept(mark: Path, text: str) -> bool:
+    """Write a mark in the state directory; False when it could not be kept."""
+    with contextlib.suppress(OSError):
+        STATE.mkdir(parents=True, exist_ok=True)
+        mark.write_text(text)
+        return True
+    return False
+
+
+def _last_said(event: Event) -> str:
+    """The turn's last message, as the event carries it."""
+    return str(event.get("last_assistant_message") or "")
+
+
+def _transcript(event: Event) -> Records:
+    """The records of the transcript the event names; empty when none is named or it is unread."""
+    named = str(event.get(TRANSCRIPT_KEY) or "")
+    return _records(Path(named)) if named else []
+
+
+def _clock(event: Event) -> float | None:
+    """The session's now: the last write of its transcript, which the turn's end just made.
+
+    Read from the file, not from a clock module, and in the transcript's own time; None when the
+    file does not read. That None is reached only when the file vanished between the two reads: a
+    file that does not read already gave no records, and the judge stopped there.
+    """
+    named = str(event.get(TRANSCRIPT_KEY) or "")
+    try:
+        return Path(named).stat().st_mtime if named else None
+    except OSError:
+        return None
+
+
+def _waits(said: str) -> bool:
+    """Does the message end on a wait for a machine event, not on the owner?"""
+    if not said or _asks(said):
+        return False
+    tail = _unsigned(said)[-HANDOFF_TAIL:]
+    return bool(MACHINE_WAIT.search(tail))
+
+
+def _woken(records: Records, now: float) -> bool:
+    """Is any waker of this session still live at `now`?"""
+    found = [_calls(index, record) for index, record in enumerate(records)]
+    hearing = _hearing(records)
+    return any(_live(call, hearing, now) for calls in found for call in calls)
+
+
+def _hearing(records: Records) -> Hearing:
+    """Read the notices, the answers and the idle reports out of the records in one pass."""
+    told = [_heard_in(record) for record in records]
+    ended = frozenset(ident for text in told for ident in _noticed(text))
+    answers = dict(pair for record in records for pair in _answers(record))
+    return (ended, answers, _idle(told))
+
+
+def _noticed(text: str) -> list[str]:
+    """The tool-use-ids a record's text reports as ended; none for an interim notice."""
+    return [] if INTERIM in text else NOTICE_ID.findall(text)
+
+
+def _idle(told: list[str]) -> Idle:
+    """The idle reports, each with the position of the record that carries it."""
+    found = map(IDLE_NOTICE.findall, told)
+    pairs = enumerate(found)
+    return tuple((index, name) for index, names in pairs for name in names)
+
+
+def _answers(record: dict[str, object]) -> list[tuple[str, str]]:
+    """The tool answers a user record carries, as (tool-use-id, its text)."""
+    blocks = _message_of(record).get("content")
+    found = blocks if isinstance(blocks, list) else []
+    blocks = [block for block in found if isinstance(block, dict)]
+    answered = [block for block in blocks if block.get(ANSWERS)]
+    return [(str(block[ANSWERS]), _text(block)) for block in answered]
+
+
+def _message_of(record: dict[str, object]) -> dict[str, object]:
+    """The record's message; empty when it carries none."""
+    message = record.get("message")
+    return message if isinstance(message, dict) else {}
+
+
+def _text(node: object) -> str:
+    """The string leaves of a parsed JSON value, one per line."""
+    return "\n".join(_strings(node))
+
+
+def _calls(index: int, record: dict[str, object]) -> list[Call]:
+    """The tool calls an assistant record makes, each with its position and time."""
+    blocks = _blocks(record) or []
+    stamp = str(record.get("timestamp") or "")
+    found = [block for block in blocks if isinstance(block, dict)]
+    return [(index, block, stamp) for block in found if block.get("id")]
+
+
+def _heard_in(record: dict[str, object]) -> str:
+    """Every string a record carries that the session was told; empty for what the model said.
+
+    A model's own words — an assistant record, or its copy in a request blob — may quote a notice
+    without one having arrived, so they are not read.
+    """
+    if _message_of(record).get("role") == "assistant":
+        return ""
+    return _text(record)
+
+
+def _strings(node: object) -> list[str]:
+    """All string leaves of a parsed JSON value, in order."""
+    if isinstance(node, str):
+        return [node]
+    if isinstance(node, dict):
+        node = list(node.values())
+    if isinstance(node, list):
+        return [leaf for child in node for leaf in _strings(child)]
+    return []
+
+
+def _ident(call: Call) -> str:
+    """The call's tool-use-id."""
+    return str(call[1].get("id") or "")
+
+
+def _args(call: Call) -> dict[str, object]:
+    """The call's input; empty when it carries none."""
+    given = call[1].get("input")
+    return given if isinstance(given, dict) else {}
+
+
+def _tool(call: Call) -> str:
+    """The name of the tool the call runs."""
+    return str(call[1].get("name") or "")
+
+
+def _live(call: Call, hearing: Hearing, now: float) -> bool:
+    """Is this call a waker that has not ended yet?"""
+    ident = _ident(call)
+    if ident in hearing[0]:
+        return False
+    name = _tool(call)
+    if name == "SendMessage":
+        return _message_live(call, hearing) and _before(call[2], NOTICE_CEILING, now)
+    if name == "Agent":
+        launched = AGENT_ACK in hearing[1].get(ident, "")
+        return launched and _before(call[2], NOTICE_CEILING, now)
+    if name == "Bash" and BASH_ACK not in hearing[1].get(ident, ""):
+        return False
+    return _timed_live(call, now)
+
+
+def _message_live(call: Call, hearing: Hearing) -> bool:
+    """A message waker: an agent it resumed, or a session not yet reported idle since the send."""
+    if RESUMED_ACK in hearing[1].get(_ident(call), ""):
+        return True
+    args = _args(call)
+    if args.get("notify_when_idle") is not True:
+        return False
+    after = call[0]
+    later = {name for where, name in hearing[2] if where > after}
+    return str(args.get("to") or "") not in later
+
+
+def _timed_live(call: Call, now: float) -> bool:
+    """A waker with an end in time: the waiter, a monitor, a scheduled wakeup."""
+    name = _tool(call)
+    args = _args(call)
+    if name == "Bash":
+        return _waiter_live(args, call[2], now)
+    if name == "Monitor":
+        named = _number(args.get("timeout_ms"), MONITOR_DEFAULT_MS)
+        return _before(call[2], min(named, MONITOR_MAX_MS) / 1000, now)
+    if name == "ScheduleWakeup" and args.get("stop") is not True:
+        return _before(call[2], _number(args.get("delaySeconds"), 0), now)
+    return False
+
+
+def _waiter_live(args: dict[str, object], stamp: str, now: float) -> bool:
+    """The waiter launched in the background and still inside its deadline."""
+    command = str(args.get("command") or "")
+    if args.get("run_in_background") is not True:
+        return False
+    if WAITER_SCRIPT not in command:
+        return False
+    found = WAITER_DEADLINE.search(command)
+    minutes = int(found.group(1)) if found else WAITER_DEFAULT_MINUTES
+    return _before(stamp, minutes * 60, now)
+
+
+def _number(given: object, default: float) -> float:
+    """A numeric argument, or the default when the call left it out or sent something else."""
+    if isinstance(given, bool) or not isinstance(given, (int, float)):
+        return default
+    return float(given)
+
+
+def _before(stamp: str, seconds: float, now: float) -> bool:
+    """Is `now` still inside `seconds` (plus the grace) from the launch time?
+
+    A launch with no readable time is taken as live: the format moved, and the waker may well run.
+    """
+    launched = _epoch(stamp)
+    return launched is None or now < launched + seconds + WAKE_GRACE
+
+
+def _epoch(stamp: str) -> float | None:
+    """Seconds since the epoch of a transcript time; None for any other form."""
+    found = STAMP.match(stamp)
+    if not found:
+        return None
+    parts = [int(part) for part in found.groups()[:5]]
+    minutes = parts[3] * 60 + parts[4]
+    seconds = minutes * 60 + float(found.group(6))
+    return _days(*parts[:3]) * DAY_SECONDS + seconds
+
+
+def _days(year: int, month: int, day: int) -> int:
+    """Days from 1970-01-01 to a civil date, by the proleptic Gregorian calendar.
+
+    The year is counted from March, so the leap day falls last and the months before it have fixed
+    starts; an era of 400 years always holds the same number of days.
+    """
+    march_year = year - (month <= 2)
+    era, of_era = divmod(march_year, ERA_YEARS)
+    in_era = of_era * YEAR_DAYS + of_era // 4 - of_era // 100
+    in_year = MONTH_STARTS[month - 1] + day - 1
+    return era * ERA_DAYS + in_era + in_year - EPOCH_SHIFT
 
 
 def _exempt(event: Event, repo: Path) -> bool:
@@ -2075,7 +2478,11 @@ def _standstill(event: Event, found: tuple[Path | None, str, str]) -> bool:
     # Asked AFTER the fingerprint, so an ordinary boundary pays no subprocess for it. The judge
     # fires only where questions to the owner are forbidden: where they are allowed a human is at
     # the terminal and does the poking, and a design conversation over a tree with an active task
-    # would otherwise be blocked every third turn. A broken setting judges nothing.
+    # would otherwise be blocked every third turn. A broken setting judges nothing. Under `auto`
+    # two endings are judged elsewhere, once a turn: one that hands work to the owner by the
+    # reminder (`_remind`), one that waits on a machine with nothing to wake it by the
+    # machine-wait judge (`_waitless`). A standstill with neither ending is left to the owner at
+    # the terminal.
     if _policy(repo) != "off":
         return False
     return _ask(event, slot, route)
@@ -2141,7 +2548,9 @@ def main() -> int:
     except ValueError:
         return 0
     refused, note = _handoff(event)
-    if refused:
+    # The machine-wait judge goes second, on the same single-write chain: a turn the owner's judge
+    # released may still end on a wait that nothing can end.
+    if refused or _waitless(event):
         return 0
     # AFTER the handoff judge released the turn, never beside it: both judges can meet on
     # one boundary, and two writes to stdout read as invalid JSON as a whole — both
@@ -2219,14 +2628,109 @@ def _tests(scope: Scope, left: int) -> tuple[list[str], str]:
     runner = _runner(scope[0])
     if not runner:
         return ([BAD_COMMAND if runner is None else NO_RUNNER], "")
-    command = [*runner, *scope[2]]
-    code, output = _run_suite(scope[0], command, left)
+    code, output, skip = _guarded(scope, runner, left)
     if code == NOT_RUN:
         return ([NOT_STARTED], "")
-    if code == SLOTS_BUSY_CODE and runner == _engine_runner(scope[0]):
-        return ([SLOTS_BUSY], "")
-    named = ", ".join(scope[2])
-    return ([], _red(code, f"Tests matched to the edits: {named}", output))
+    if skip:
+        return ([skip], "")
+    return ([], _red(code, _matched(scope[2]), output))
+
+
+def _matched(targets: list[str]) -> str:
+    """The head of a red test run: which tests matched the edits."""
+    named = ", ".join(targets)
+    return f"Tests matched to the edits: {named}"
+
+
+def _guarded(
+    scope: Scope,
+    runner: list[str],
+    limit: int,
+) -> tuple[int | None, str, str]:
+    """A test run under the machine's lock: its code, its output and its skip reason, if skipped.
+
+    The engine runner takes the lock itself; a project's command is wrapped. The file where the
+    lock names its holder is this process's own and is removed before the run and after the read,
+    so an earlier turn's skip cannot speak.
+    """
+    engine = runner == _engine_runner(scope[0])
+    busy = _cleared(STATE / f"lock-busy-{os.getpid()}")
+    call = _test_call(runner, scope[2], engine)
+    code, output = _run_suite(scope[0], call, limit, busy)
+    return _verdict(code, output, _holder(busy), engine)
+
+
+def _verdict(
+    code: int | None,
+    output: str,
+    said: str,
+    engine: bool,
+) -> tuple[int | None, str, str]:
+    """A run's code, output and skip reason, with what the lock's wrapper said read in.
+
+    The wrapper starting no command is the runner not starting, as when the hook starts it bare.
+    """
+    if said == UNSTARTED:
+        return (NOT_RUN, "", "")
+    return (code, output, _skip(code, said, engine))
+
+
+def _cleared(path: Path) -> Path:
+    """The path with no file at it, its directory made; a failure leaves the run to speak alone."""
+    with contextlib.suppress(OSError):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.unlink(missing_ok=True)
+    return path
+
+
+def _test_call(runner: list[str], targets: list[str], engine: bool) -> list[str]:
+    """The test command of the turn; a project's own goes under the lock's wrapper."""
+    command = [*runner, *targets]
+    return command if engine else _locked(command)
+
+
+def _skip(code: int | None, holder: str, engine: bool) -> str:
+    """The skip reason when the lock gave up the run; empty — the run is judged as run.
+
+    A project command's own exit 3 is its own: only the lock's side channel marks a skip. The
+    engine runner's exit 3 is a skip even without it — a runner copy older than the channel.
+    """
+    if code != SLOTS_BUSY_CODE or not (holder or engine):
+        return ""
+    return _busy_reason(holder)
+
+
+def _locked(command: list[str]) -> list[str]:
+    """A project's test command under the machine's lock, which ships beside this hook.
+
+    A hook copy without the lock beside it runs the command bare, as before the lock.
+    """
+    lock = _engine(LOCK_SCRIPT)
+    if not _is_file(Path(lock[1])):
+        return command
+    return [*lock, "run", "stop", "--", *command]
+
+
+def _holder(busy: Path) -> str:
+    """Who held the lock when the run gave up, one line; empty — the lock did not give up."""
+    try:
+        said = busy.read_bytes().decode(errors="replace")
+    except OSError:
+        return ""
+    _cleared(busy)
+    lines = (line.strip() for line in said.splitlines())
+    return "; ".join(line.removeprefix(HELD_BY) for line in lines if line)
+
+
+def _busy_reason(holder: str) -> str:
+    """The skip's reason, naming the holder when the lock named one."""
+    named = f" ({HELD_BY}{holder})" if holder else ""
+    return f"{SLOTS_BUSY}{named}; {BUSY_TAIL}"
+
+
+def _busy(reason: str) -> bool:
+    """Is this reason the skip on a busy lock, whichever holder it names?"""
+    return reason.startswith(SLOTS_BUSY)
 
 
 def _red(code: int | None, head: str, output: str) -> str:
@@ -2266,14 +2770,14 @@ def _say(
     # edits is silent entirely — the mark is not touched on it, else the session's only word burns
     # where there was nothing to say. The one exception is a skipped run: a document-only turn
     # has tests too, and their skip must not read as green, so that turn sets the skip's mark.
-    fresh = [SLOTS_BUSY] if SLOTS_BUSY in reasons else []
+    fresh = [reason for reason in reasons if _busy(reason)]
     if scope[3]:
         fresh = [reason for reason in reasons if _kept(scope, reason)]
     # A skip goes to the human on every turn and to the agent once per session: the agent channel
     # continues the turn, so a skip said there on every Stop re-prompts an idle session forever.
     heard = fresh
-    if SLOTS_BUSY in fresh and _mute(scope, SLOTS_BUSY):
-        heard = [reason for reason in fresh if reason != SLOTS_BUSY]
+    if any(_busy(reason) for reason in fresh) and _mute(scope, SLOTS_BUSY):
+        heard = [reason for reason in fresh if not _busy(reason)]
     # The route is joined HERE, after the reasons and outside their guard: it is said on
     # every boundary that moved, including a clean-tree turn where `fresh` is empty by
     # construction, and it goes out in the same write, because two writes would lose the turn
@@ -2293,12 +2797,12 @@ def _say(
 
 
 def _kept(scope: Scope, reason: str) -> bool:
-    """A reason said to the human on a code turn: a busy-slots skip always, the rest unless muted.
+    """A reason said to the human on a code turn unless muted.
 
-    The skip goes first so `_mute` is not called for it here: `_mute` sets the mark, and the
-    mark of the skip belongs to the agent channel.
+    A busy-lock skip carries its holder, so it is no key of `REASON_KIND`: `_mute` neither mutes it
+    nor sets a mark for it here, and the human hears it on every turn.
     """
-    return reason == SLOTS_BUSY or not _mute(scope, reason)
+    return not _mute(scope, reason)
 
 
 def _channel(scope: Scope, reasons: list[str], route: str) -> str:
@@ -2340,7 +2844,7 @@ def _message(scope: Scope, reasons: list[str]) -> str:
         # happened on other targets and where nothing ran.
         dotted.insert(0, RAN_NOTHING)
     text = " ".join(dotted)
-    silent = all(reason in NO_HINT for reason in reasons)
+    silent = all(_busy(reason) or reason in NO_HINT for reason in reasons)
     return text if silent else f"{text} {HINT}"
 
 

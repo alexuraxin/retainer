@@ -21,8 +21,8 @@
 #   SUITE_PEERS=<N>     how many jobs run the suite side by side (default 1). Affects the budget computation.
 #   SUITE_SERIAL="a b"  base names (without .sh) that run AFTER the parallel wave, one at a
 #                       time. The registry is explicit: a test that cannot take parallelism is named here.
-#   SUITE_SLOTS, SUITE_SLOT_GIVEUP, SUITE_SLOT_WAIT, RETAINER_SUITE_SLOTS_DIR -- the host-wide limit on concurrent runs,
-#                       see HOST-WIDE SLOTS below.
+#   SUITE_SLOTS, SUITE_SLOT_GIVEUP, SUITE_SLOT_WAIT, RETAINER_SUITE_SLOTS_DIR -- the host-wide lock for heavy
+#                       runs, see HOST-WIDE SLOTS below.
 #
 # RETRY. A file that fails in the wave or the tail reruns once, alone, with the same environment. A pass
 # leaves the run green but prints `FLAKY <file>` and counts it in the summary, together with the output of
@@ -82,54 +82,18 @@ case "${SUITE_JOBS:-1}" in *[!0-9]*|0) echo "retainer-suite: SUITE_JOBS=«${SUIT
 
 # HOST-WIDE SLOTS. The budget above divides the cores among the CI jobs it knows of, and nothing else
 # bounded how many runs execute at once: a local pre-push, another session's run and two CI gates all
-# went together. Every run now takes one of SUITE_SLOTS slots in one directory shared by CI and local
-# sessions, and waits aloud when they are taken.
-#
-# A slot is an exclusive flock on a slot file, held by THIS shell's descriptor 9. The lock belongs to
-# the open file description, so it outlives the short python child that takes it and is dropped by the
-# kernel when the run dies by any signal: a crash leaves nothing to reclaim. Children get fd 9 closed,
-# otherwise an orphaned test would keep a dead run's slot.
-#
-#   SUITE_SLOTS=<N>              slots on the machine (default 2; match it to how many CI jobs the runner
-#                                takes at once, a local run queues behind them). Garbage equals the default.
-#   RETAINER_SUITE_SLOTS_DIR     where the slot files live. A fixed path, not $TMPDIR or $HOME: a CI job
-#                                under the host executor and a local session must meet in one place.
-#   SUITE_SLOT_GIVEUP=<s>        give up waiting after s seconds and run NOTHING: exit 3, aloud. For a
-#                                caller with its own ceiling that would rather skip than add a run over
-#                                the limit. Outranks SUITE_SLOT_WAIT; garbage is ignored.
-#   SUITE_SLOT_WAIT=<s>          give up waiting after s seconds and run without a slot, aloud. Unset --
-#                                wait as long as the holders live. Set by stop gates: a plugin copy older
-#                                than SUITE_SLOT_GIVEUP sets only this, a newer one sets both, for runners
-#                                that do not know the give-up.
-#   SUITE_SLOT_HELD              exported by every run past the slot step, with a slot or without one. A
-#                                nested run under the same directory takes none: it would otherwise queue
-#                                behind its own parent, and under a capped parent pay the cap twice.
-#
-# Fail-open, aloud: without a working python3 or a writable directory the run goes without a slot. A
-# gate hung on its own lock is worse than one run over the limit.
-SLOTS="${SUITE_SLOTS:-2}"
-case "$SLOTS" in ''|*[!0-9]*|0) SLOTS=2 ;; esac
-SLOTS_DIR="${RETAINER_SUITE_SLOTS_DIR:-/tmp/retainer-suite-slots}"
-SLOT_WAIT="${SUITE_SLOT_WAIT:-}"
-case "$SLOT_WAIT" in *[!0-9]*) SLOT_WAIT='' ;; esac
-SLOT_GIVEUP="${SUITE_SLOT_GIVEUP:-}"
-case "$SLOT_GIVEUP" in *[!0-9]*) SLOT_GIVEUP='' ;; esac
+# went together. Every run now takes a slot of the host-wide lock for heavy runs, shared by CI, local
+# sessions, the gate's test steps, the stop hook and the mutation probe, and waits aloud naming the
+# holder when it is taken. The lock, its regulators (SUITE_SLOTS -- one by default, SUITE_SLOT_WAIT,
+# SUITE_SLOT_GIVEUP, SUITE_SLOT_HELD, RETAINER_SUITE_SLOTS_DIR) and its fail-open live in one home,
+# bin/retainer-host-lock.sh, beside this runner. Without it here the run goes without a slot, aloud.
 SLOTS_HELD=0
-
-# Lock the file open on fd 9 without blocking. exit 0 -- the slot is ours, 3 -- another run holds it,
-# anything else -- python3 cannot lock at all, which must not read as "busy" and queue forever.
-lock_fd9() {
-  python3 -c 'import fcntl, sys
-try:
-    fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)
-except BlockingIOError:
-    sys.exit(3)' 2>/dev/null
-}
+LOCK_LIB="$(dirname "$0")/retainer-host-lock.sh"
 
 # How many runs hold slots now, this one included. The other slot files are tried on their own
 # descriptors and released at once; our own is skipped -- a second open of it would always fail.
 count_held() {
-  python3 - "$SLOTS_DIR" "$SLOTS" "$1" <<'PY'
+  python3 - "$HOST_LOCK_DIR" "$HOST_LOCK_SLOTS" "$1" <<'PY'
 import fcntl, os, sys
 root, total, mine = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 held = 1
@@ -145,53 +109,22 @@ print(held)
 PY
 }
 
-no_slot() {
-  printf '⚠ no suite slot (%s) -- running without one\n' "$1"
-  export SUITE_SLOT_HELD="$SLOTS_DIR"
-}
-
 take_slot() {
-  local k rc t0 waited announced=0
-  if [ "${SUITE_SLOT_HELD:-}" = "$SLOTS_DIR" ]; then
-    printf '▶ suite slot: the enclosing run went through the slot step, not taken again\n'
+  if [ ! -f "$LOCK_LIB" ]; then
+    printf '⚠ no suite slot (no %s) -- running without one\n' "$LOCK_LIB"
     return 0
   fi
-  command -v python3 >/dev/null 2>&1 || { no_slot "no python3"; return 0; }
-  mkdir -p "$SLOTS_DIR" 2>/dev/null || { no_slot "cannot create $SLOTS_DIR"; return 0; }
-  t0="$(date +%s)"
-  while :; do
-    k=1
-    while [ "$k" -le "$SLOTS" ]; do
-      { exec 9>>"$SLOTS_DIR/slot-$k"; } 2>/dev/null || { no_slot "cannot open $SLOTS_DIR/slot-$k"; return 0; }
-      lock_fd9; rc=$?
-      if [ "$rc" = 0 ]; then
-        waited=$(( $(date +%s) - t0 ))
-        printf '▶ suite slot %s of %s (waited %s s)\n' "$k" "$SLOTS" "$waited"
-        export SUITE_SLOT_HELD="$SLOTS_DIR"
-        SLOTS_HELD="$(count_held "$k")"
-        case "$SLOTS_HELD" in ''|*[!0-9]*) SLOTS_HELD=1 ;; esac
-        return 0
-      fi
-      exec 9>&-
-      [ "$rc" = 3 ] || { no_slot "python3 cannot lock"; return 0; }
-      k=$(( k + 1 ))
-    done
-    if [ "$announced" = 0 ]; then
-      printf '⏳ all %s suite slots are busy -- waiting for one\n' "$SLOTS"
-      announced=1
-    fi
-    waited=$(( $(date +%s) - t0 ))
-    # Before any worker exists: the give-up leaves nothing started and nothing to clean.
-    if [ -n "$SLOT_GIVEUP" ] && [ "$waited" -ge "$SLOT_GIVEUP" ]; then
-      printf '⏳ no suite slot free after %s s (all %s busy) -- tests not run\n' "$waited" "$SLOTS"
-      exit 3
-    fi
-    if [ -n "$SLOT_WAIT" ] && [ "$waited" -ge "$SLOT_WAIT" ]; then
-      no_slot "none free after $waited s"
-      return 0
-    fi
-    sleep 2
-  done
+  # shellcheck source=bin/retainer-host-lock.sh
+  . "$LOCK_LIB"
+  # Before any worker exists: the give-up leaves nothing started and nothing to clean.
+  host_lock_take suite || exit 3
+  # The channel is this run's caller's: a suite nested in a test must not write over it.
+  unset RETAINER_LOCK_BUSY_FILE
+  if [ -n "$HOST_LOCK_SLOT" ]; then
+    SLOTS_HELD="$(count_held "$HOST_LOCK_SLOT")"
+    case "$SLOTS_HELD" in ''|*[!0-9]*) SLOTS_HELD=1 ;; esac
+  fi
+  return 0
 }
 
 # Registry of the serial tail. Empty -- the whole suite runs in parallel.
@@ -288,7 +221,8 @@ JOBS="${SUITE_JOBS:-$(suite_budget)}"
 export SUITE_JOBS="$JOBS"
 
 WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
+release_slot() { [ -z "${HOST_LOCK_SLOT:-}" ] || host_lock_release; }
+trap 'rm -rf "$WORK"; release_slot' EXIT
 LOGS="$WORK/logs"
 mkdir -p "$LOGS"
 

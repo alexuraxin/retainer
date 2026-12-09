@@ -19,8 +19,10 @@
 # venv lives. Everything that describes the ORDER and OUTCOME of a run arrives from here with the plugin.
 #
 # Contract for a project gate:
-#   * source under `set -euo pipefail`; the frame takes the project's `.retainer` directory from GATE_STATE_DIR
-#     (default `.retainer` next to the gate) — [rigor] and the pushback log are read from there too;
+#   * source under `set -euo pipefail`; the frame finds the project's `.retainer` directory at the root of
+#     the git repository the gate runs in, wherever the gate has `cd`-ed to — [rigor] and the pushback
+#     log are read from there. GATE_STATE_DIR set before sourcing overrides it; outside a git
+#     repository the directory is `.retainer` in the current one;
 #   * declare GATE_STEPS before the first `step` — the registry builds the summary, and a step the run
 #     did not reach shows in it as a separate state;
 #   * finish with a `gate_finish` call — it prints the summary and returns the code of the first failed step.
@@ -36,12 +38,18 @@ fi
 # The `.retainer` directory of the PROJECT ITSELF — its config and pushback log. Not to be confused with `RETAINER_HOME`:
 # the engine is installed there, and substituting it here would lead the regulators into the engine's config (it has no [rigor]
 # table — all rigor levels would silently fall back to defaults), and the project's incidents into the engine's
-# log, from which tasks are filed on its tracker.
+# log.
 #
-# By default the directory lies next to the gate, but layouts can be nested: for a project with the app
-# in app/ the gate runs from app/, and `.retainer/` lies above. Then the project declares the path itself BEFORE
-# sourcing the frame.
-GATE_STATE_DIR="${GATE_STATE_DIR:-.retainer}"
+# The directory is looked up from the repository root, not from the current directory: a gate of a project
+# with the app in app/ runs from app/, while `.retainer/` lies at the root. GIT_DIR and GIT_WORK_TREE are
+# dropped for the lookup: a hook of a linked worktree gets GIT_DIR from git, a hook under `--work-tree`
+# gets GIT_WORK_TREE, and with either `--show-toplevel` answers the current directory instead of the
+# root. Outside a repository, or with no git at all, the answer is empty and the directory is `.retainer`
+# here. An explicit GATE_STATE_DIR wins.
+if [ -z "${GATE_STATE_DIR:-}" ]; then
+  GATE_STATE_DIR="$( (unset GIT_DIR GIT_WORK_TREE; git rev-parse --show-toplevel) 2>/dev/null || true)"
+  GATE_STATE_DIR="${GATE_STATE_DIR:+$GATE_STATE_DIR/}.retainer"
+fi
 # Expand IMMEDIATELY: the log is written by the EXIT trap, and by then a step may have changed the top shell's directory.
 # A relative path would lead the incident astray — silently, because the write is closed with `2>/dev/null`.
 [ -d "$GATE_STATE_DIR" ] && GATE_STATE_DIR="$(cd "$GATE_STATE_DIR" && pwd)"
@@ -52,15 +60,27 @@ GATE_STATE_DIR="${GATE_STATE_DIR:-.retainer}"
 CONFIG="$GATE_STATE_DIR/config.toml"
 IS_CI=""; [ -n "${CI:-}${GITEA_ACTIONS:-}" ] && IS_CI=1
 
-rigor() {  # rigor <key> <default>
-  local key="$1" def="$2" val=""
-  [ -f "$CONFIG" ] && val="$(awk -v k="$key" '
-    /^[[:space:]]*\[/ { inr = ($0 ~ /^[[:space:]]*\[rigor\][[:space:]]*$/) }
+gate_cfg() {  # gate_cfg <table> <key> <default> — one key of one table of the project config
+  local table="$1" key="$2" def="$3" val=""
+  [ -f "$CONFIG" ] && val="$(awk -v t="$table" -v k="$key" '
+    /^[[:space:]]*\[/ { inr = ($0 ~ ("^[[:space:]]*\\[" t "\\][[:space:]]*$")) }
     inr && $0 ~ ("^[[:space:]]*" k "[[:space:]]*=") {
       sub(/^[^=]*=[[:space:]]*/, ""); sub(/[[:space:]]*#.*$/, ""); gsub(/["'"'"']/, ""); gsub(/[[:space:]]/, "");
       print; exit
     }' "$CONFIG" 2>/dev/null)"
   printf '%s' "${val:-$def}"
+}
+rigor() { gate_cfg rigor "$1" "$2"; }  # rigor <key> <default>
+
+# CI ON THIS HOST. A project whose CI runner is this same machine declares `[ci] same_host = true`, and
+# its pre-push hook marks the run with RETAINER_GATE_HOOK=pre-push. Such a run does not execute the test
+# steps: CI on the pull request runs them on the same tree, host and environment, so a local copy adds
+# nothing. The marker comes from the hook because the gate does not see what is pushed where: the hook
+# sets it only for a push of branches other than the main one. A manual run carries no marker and CI
+# is detected as CI, so both run the tests whatever the key says. The value is read with quotes and a
+# trailing comment stripped; anything but `true` runs the tests too.
+gate_ci_host() {
+  [ "${RETAINER_GATE_HOOK:-}" = pre-push ] && [ -z "$IS_CI" ] && [ "$(gate_cfg ci same_host false)" = true ]
 }
 
 # The project declares the registry. The empty stub is needed so the EXIT trap survives a failure BEFORE the declaration:
@@ -126,16 +146,56 @@ gate_light() {
   [ "$GATE_LIGHT" = yes ]
 }
 
+# THE HOST LOCK. A test step that really runs holds the host-wide lock for heavy runs
+# (bin/retainer-host-lock.sh beside this frame) for the length of that step. Linters and other
+# steps take no lock. The wait has no ceiling
+# and no give-up, and names the holder; the step command runs with fd 9 closed and under
+# SUITE_SLOT_HELD, so a suite inside the step does not queue behind its own gate. After the step the
+# lock is let go and SUITE_SLOT_HELD returns to what it was, so the next test step queues again. No
+# library beside the frame (an older layout) — the step runs without the lock, aloud.
+GATE_LOCK_LIB="$GATE_FRAME_DIR/retainer-host-lock.sh"
+GATE_LOCK_LOADED=""
+GATE_LOCK_PRIOR=""
+gate_lock_take() {   # gate_lock_take <step name>
+  GATE_LOCK_PRIOR="${SUITE_SLOT_HELD:-}"
+  if [ -z "$GATE_LOCK_LOADED" ]; then
+    if [ ! -f "$GATE_LOCK_LIB" ]; then
+      printf '  no host lock beside the frame (%s) — the step runs without it\n' "$GATE_LOCK_LIB"
+      return 0
+    fi
+    # shellcheck source=bin/retainer-host-lock.sh
+    . "$GATE_LOCK_LIB"
+    GATE_LOCK_LOADED=1
+  fi
+  SUITE_SLOT_GIVEUP='' SUITE_SLOT_WAIT='' host_lock_take "gate:$1" || true
+}
+gate_lock_release() {
+  [ -n "$GATE_LOCK_LOADED" ] && host_lock_release
+  if [ -n "$GATE_LOCK_PRIOR" ]; then
+    export SUITE_SLOT_HELD="$GATE_LOCK_PRIOR"
+  else
+    unset SUITE_SLOT_HELD
+  fi
+  return 0
+}
+
 step() {         # step <name> <command...> — the outcome is collected, the run continues
-  local name="$1" rc=0; shift
+  local name="$1" rc=0 locked=""; shift
   case "$name" in
     tests|*_tests)
+      if gate_ci_host; then
+        printf '▶ %s\n' "$(gate_field "$GATE_STEPS" "$name")"
+        printf '  not run: pre-push, CI on this host runs the tests\n'
+        gate_mark "$name" cihost
+        return 0
+      fi
       if gate_light; then
         printf '▶ %s\n' "$(gate_field "$GATE_STEPS" "$name")"
         printf '  not run: light path, %s\n' "$GATE_LIGHT_WHY"
         gate_mark "$name" light
         return 0
-      fi ;;
+      fi
+      locked=1 ;;
   esac
   GATE_SKIP=""
   # Snapshot of the verdict BEFORE the step. If the output reader closes during this step, the command dies on the
@@ -143,7 +203,13 @@ step() {         # step <name> <command...> — the outcome is collected, the ru
   # logged from the snapshot: it is about the steps that managed to finish.
   GATE_RC_SAFE="$GATE_RC"
   printf '▶ %s\n' "$(gate_field "$GATE_STEPS" "$name")"
-  "$@" || rc=$?
+  if [ -n "$locked" ]; then
+    gate_lock_take "$name"
+    "$@" 9>&- || rc=$?
+    gate_lock_release
+  else
+    "$@" || rc=$?
+  fi
   if [ "$rc" -ne 0 ]; then
     gate_mark "$name" fail
     if [ "$GATE_RC" -eq 0 ]; then GATE_RC="$rc"; fi
@@ -182,6 +248,7 @@ gate_summary() {
       ci)   printf '  · %s — does not run in CI\n' "$title" ;;
       skip) printf '  · %s — nothing to check with, step did not run\n' "$title" ;;
       light) printf '  · %s — light path: the diff carries no logic, tests not run\n' "$title" ;;
+      cihost) printf '  · %s — pre-push: CI on this host runs the tests\n' "$title" ;;
       *)    printf '  ! %s — NOT RUN\n' "$title" ;;
     esac
   done <<EOF
@@ -194,7 +261,9 @@ EOF
 }
 
 # Red gate → a discipline incident in the log. No task is filed from it: that auto-filing went when
-# the engine was cut back to protecting the irreversible, and the log is what gets read. Skipped in CI
+# the engine was cut back to protecting the irreversible, and the log is what gets read. The repeated-push
+# step (retainer-bypass-alert.sh) does not count these entries: a red run is work, not a push against
+# the guard, and counting it would keep the gate red on clean code until the day ends. Skipped in CI
 # (the failure is visible in CI logs). detail = ONLY the fact of failure (code), WITHOUT step output — otherwise a secret from
 # the secret-scan step could leak into the tracker. The guard excludes bypass.log from revert; the trap does NOT call
 # exit → the gate's return code is preserved. The trap prints the summary in case of a break: a step that silently

@@ -103,7 +103,9 @@ TOKEN="$(retainer_token)"
 MAXP="${BRANCH_PHASE_MAX_PAGES:-10}"
 page=1; verdict=""; prnum=""
 while [ "$page" -le "$MAXP" ]; do
-  json="$(curl -s --max-time 15 -H "Authorization: token $TOKEN" \
+  # `-L`: a renamed owner answers its old path with a 307 and an HTML body, and the pre-push hook asks
+  # by the push URL, which still names the old owner on clones made before the rename.
+  json="$(curl -s -L --max-time 15 -H "Authorization: token $TOKEN" \
           "$API/repos/$REPO/pulls?state=all&sort=recentupdate&limit=50&page=$page" 2>/dev/null || printf '')"
   out="$(J="$json" B="$BRANCH" python3 -c '
 import json, os, sys

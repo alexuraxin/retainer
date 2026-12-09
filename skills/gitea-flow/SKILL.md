@@ -104,11 +104,21 @@ that:
    The check is made not by your memory that "the gate was green" — that rule is what killed the note
    "CI must be green".
 
+   **Waiting** for CI on a head or for a merge goes through one waiter that always ends:
+   `${CLAUDE_PLUGIN_ROOT}/bin/retainer-wait.sh ci <owner/repo> <sha>` or `… pr <owner/repo> <N>`,
+   launched in the background before the turn ends. It ends on done, red or its deadline
+   (`--deadline <minutes>`, 45 by default), one line each, and prints a heartbeat while it waits. To
+   wait inside the turn instead, run it in the foreground with `--deadline 9`: a foreground call is
+   capped at 600 s. A hand-written poll is not a waker, since its end test is what hung for an hour.
+   The Stop gate refuses once a turn that ends on such a wait with nothing live to wake it.
+
    **This is not a request: the verdict is issued as a status check.** `retainer-merge-lock.sh` hangs
    on the PR head the status `retainer/merge-lock`; where the context is entered into the branch
    protection's `status_check_contexts`, a merge without it is closed. Pass the head to the merge via
-   `head_commit_id` with the SHA the lock named: a new commit does not inherit the status. Recompute
-   the lock after the review record and the report appear:
+   `head_commit_id` with the SHA the lock named: a new commit does not inherit the status. Where
+   the gated script below is not installed, send `delete_branch_after_merge: true` with it: the
+   repository default keeps a merged branch. Recompute the lock after the review record and the
+   report appear:
    `POST /api/v1/repos/<owner>/<repo>/actions/workflows/merge-lock.yml/dispatches` with the body
    `{"ref":"main","inputs":{"pr":"<PR number>"}}` — or wait for a comment to recompute it.
 
@@ -174,9 +184,10 @@ that:
 
    Then: close the PR (`PATCH state=closed` — the close API the classifier passes; for a "stuck" PR
    this comes after the single-form cleanup above). The branches go without a hand: the merge
-   request deletes the head branch on the server, and `retainer-task-close.sh --pr` deletes the
-   local one when its tip is in the merge commit and no worktree has it checked out — which is why
-   main is fast-forwarded and switched to first. A branch it leaves is named with the reason; it also
+   request deletes the head branch on the server because it carries the flag (the gated script
+   sends it), and `retainer-task-close.sh --pr` deletes the local one when its tip is in the merge
+   commit and no worktree has it checked out — which is why main is fast-forwarded and switched to
+   first. A branch it leaves is named with the reason; it also
    clears the active-issue marker.
 
    **The boundary is honest:** the machine check INSIDE the call — forgetting one task of ten or
@@ -185,8 +196,9 @@ that:
 
 ## Re-publishing a rebased branch
 
-A rebase before the merge is mandatory — the merge lock requires it. After it an ordinary `push` is
-rejected, and before this there was **no safe way at all** to publish the rebased.
+A rebase is one way out of a conflict with the base — the lock does not require one for a branch that
+is merely behind. After a rebase an ordinary `push` is rejected, and before this there was **no safe
+way at all** to publish the rebased.
 
 **This way — no.** "Delete the branch and push again" CLOSES its pull request, and it cannot be
 brought back: the head becomes `refs/pull/N/head`, `mergeable: false`. The discussion, the review

@@ -11,7 +11,9 @@
 # `test_rigor_registry.sh`, which depends on the same file. So GUARANTEE and early catch are split.
 #
 # TIERS:
-#   pull_request_ci — the pull request in CI: the FULL suite, the one full run a change pays for.
+#   pull_request_ci — the pull request in CI: the FULL suite, the one full run a change pays for --
+#                     unless its diff is LIGHT (see LIGHT below): then the local tier's selection plus
+#                     every test that names a changed path.
 #   pull_request    — the local tier (`bin/retainer-suite.sh` run with no arguments): selected by
 #                     changes PLUS the cross-cutting minimum. The engine's branch pre-push runs no tests.
 #   push to main    — no suite when the merge provably carries its pull request's tested tree
@@ -68,8 +70,8 @@ is_release() {
 
 # SKIP — a push whose HEAD is a two-parent merge, whose tree is its second parent's tree, and whose
 # first parent is an ancestor of the second. Then the pull request head already contained the base,
-# its trial merge changed nothing, and the required gate ran on exactly this tree; branch protection
-# (`block_on_outdated_branch`, a required gate context) would not have let it merge otherwise. Read
+# its trial merge changed nothing, and the required gate ran on exactly this tree. A branch merged
+# while behind its base fails the tree test, so the base branch gets the full suite after it. Read
 # from the graph, nothing is recorded. A squash, a rebase, a fast-forward, an octopus or a history too
 # shallow to answer is not this shape, and runs the full suite. A rebase-THEN-merge IS this shape while
 # its second parent is a rebased commit nobody tested — so the graph is necessary, not sufficient: the
@@ -91,12 +93,31 @@ case "$EVENT:$REF" in
     fi ;;
 esac
 
+# LIGHT — a pull request whose diff carries no logic: documents, styles, pictures, translations, or
+# templates whose changed lines hold no tag, expression or script, within `light_max_lines`. The
+# answer is the classifier's (`bin/retainer-cycle-path.sh --diff`, the one the projects' gate frame
+# reads), asked against the base the workflow fetched (`CI_BASE`). Only `light` narrows: `full`, a
+# refusal on an empty base, a classifier that fails or is absent -- the full suite. An untracked file
+# in the CI tree counts as changed, and its type decides like any other.
+#
+# Narrowed, not stripped: the per-file rules below keep the journals' and the settings page's own
+# gates, and a light diff adds every test whose text names a changed path -- a skill's SKILL.md
+# reaches the test that reads it. `light_max_lines` is read from the global config of the runner's
+# host, so the composition depends on that machine's file.
+#
+# A push to main after a light merge keeps the SKIP rule: that tree met this composition, not the
+# full suite -- the owner's decision, with its row in the debt journal (`docs/tooling.md`).
+LIGHT=""
 case "$EVENT:$REF" in
   pull_request:*) ;;
   push:*)
     merge_carries_tested_tree && exit 3
     all_tests; exit 0 ;;
-  # pull_request_ci and anything unrecognised: the full suite.
+  pull_request_ci:*)
+    LIGHT="$(bash bin/retainer-cycle-path.sh --diff . --base "${CI_BASE:-}" 2>/dev/null)"
+    [ "${LIGHT%%$'\n'*}" = light ] || { all_tests; exit 0; }
+    LIGHT="${LIGHT#*why: }" ;;
+  # Anything unrecognised: the full suite.
   *) all_tests; exit 0 ;;
 esac
 
@@ -111,6 +132,9 @@ add() {
 }
 
 for changed in "$@"; do
+  if [ -n "$LIGHT" ]; then
+    while IFS= read -r reader; do add "$reader"; done < <(grep -lF -- "$changed" tests/test_*.sh 2>/dev/null)
+  fi
   case "$changed" in
     # Journals: each one's entry form has its own gate, and the generic document rule below would drop
     # them with the rest. Selection, not cross-cutting minimum: the minimum runs on every PR, while these
@@ -122,6 +146,9 @@ for changed in "$@"; do
     # These two carry the tracker-boundary statement, which a case asserts; without this line a
     # re-wording of either selects nothing and the assertion sleeps until a full pass.
     README.md|ONBOARDING.md)   add "tests/test_preset_examples.sh"; continue ;;
+    # The cycle skill is read by the stop gate's corpus through a directory variable, so its text
+    # never carries the file's path and the readers-by-path rule of a light diff cannot see it.
+    skills/task-cycle/*) add "tests/test_stop_gate.sh"; continue ;;
     # A document pulls no code tests of its own — the document gates of the cross-cutting minimum cover it.
     *.md) continue ;;
     # Changing a test pulls exactly that test.
@@ -145,7 +172,8 @@ for changed in "$@"; do
     hooks/hooks.json)
       add "tests/test_stop_gate.sh"; add "tests/test_guard_wiring.sh"
       add "tests/test_write_advice.sh"; add "tests/test_session_context.sh"
-      add "tests/test_cd_paths.sh"; add "tests/test_box_smoke.sh"; continue ;;
+      add "tests/test_cd_paths.sh"; add "tests/test_box_smoke.sh"
+      add "tests/test_memory_recall.sh"; add "tests/test_price_advice.sh"; continue ;;
     # The launcher every hook runs through: its cases live with the installer, and the box smoke runs
     # each declared hook through it.
     hooks/retainer-python)
@@ -224,3 +252,9 @@ done
 for path in $(all_tests); do
   case " $selected " in *" $path "*) printf '%s\n' "$path" ;; esac
 done
+if [ -n "$LIGHT" ]; then
+  # Out loud: the log must say why this pull request did not run the full suite.
+  # shellcheck disable=SC2086  # the selection is a space-separated list of paths
+  set -- $selected
+  echo "▶ light diff ($LIGHT): $# of $(all_tests | wc -l | tr -d ' ') tests" >&2
+fi

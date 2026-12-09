@@ -68,6 +68,21 @@ fi
 [ -n "$BASE" ] || {
   echo "cannot determine the diff base: the repository did not declare a main branch — pass --base"; exit 2; }
 
+# A probe runs the target tests once per mutant: a heavy run. It holds the machine's lock for heavy runs
+# for its whole length, waiting without a cap and naming the holder, and takes it only after the
+# refusals above, so a usage error does not queue. The targets inherit SUITE_SLOT_HELD and reuse
+# this slot instead of waiting for their own probe; python passes no descriptor 9 to them. No lock
+# beside the script (a copy without it) — the probe runs without it, aloud.
+LOCK_LIB="$SELF/bin/retainer-host-lock.sh"
+if [ -f "$LOCK_LIB" ]; then
+  # shellcheck source=bin/retainer-host-lock.sh
+  . "$LOCK_LIB"
+  SUITE_SLOT_GIVEUP='' SUITE_SLOT_WAIT='' host_lock_take mutate || true
+  trap host_lock_release EXIT
+else
+  echo "⚠ no host lock beside the probe ($LOCK_LIB) — the probe runs without it"
+fi
+
 TARGET="$TARGET" BASE="$BASE" MAXN="$MAX" TIMEOUT="$TIMEOUT" SCOPED="$SCOPED" SELF="$SELF" python3 - <<'PY'
 import ast
 import os

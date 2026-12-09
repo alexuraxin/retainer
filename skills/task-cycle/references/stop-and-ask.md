@@ -49,6 +49,16 @@ once with a reminder to ask through the tool, unless `AskUserQuestion` was the l
 called: the tool waits for its answer, so a question followed by more work asked something else. It needs no edits in the tree and no task. Under `off` the refusal texts carry the
 rule. Under either value a turn with a correct `handoff:` line passes.
 
+A wait on a MACHINE event — CI, a merge, a subagent — needs something that will wake the session,
+under either value. On Gitea: `retainer-wait.sh ci <owner/repo> <sha>` or `pr <owner/repo> <N>`,
+launched in the background; it always ends, on done, red or its deadline. Or wait inside the turn by
+running it in the foreground with `--deadline 9`, under the 600 s cap of a foreground call. A
+background agent, a monitor, a scheduled wakeup and a message sent with `notify_when_idle` wake the
+session too; a hand-written background poll does not count. A turn that ends on such a wait with
+nothing live to wake it is refused once per turn; an agent or a peer that has sent no notice for
+an hour no longer counts. A wait on a person or a peer session whose message will
+wake this one is said in one line, and the turn ends.
+
 The cost of waiting is greater than the cost of a wrong default: a default is fixed by the next task,
 idling is fixed by nothing. What `off` does NOT cancel: the irreversible and destructive (deleting
 data, force-push, someone else's work), a resource the agent does not grant itself (the owner's key

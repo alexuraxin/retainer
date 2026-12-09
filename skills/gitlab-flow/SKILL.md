@@ -63,7 +63,9 @@ Precondition — the task is taken: the owner gave an "ok" or the `ask_owner` ga
    memory and not our status check: checks in GitLab projects are often raised `only:
    merge_requests`, i.e. they do not run on the branch at all and "the branch was green" means
    nothing. The [[receiving-review]] gate and the `merge-checker` agent are mandatory at both gate
-   values.
+   values. Wait for the pipeline in the foreground inside the turn: `retainer-wait.sh` reads the
+   Gitea API and does not apply here. The Stop gate refuses once a turn that ends on "waiting for
+   the pipeline" with nothing live to wake it.
 6. **cleanup** — the task closed, the branch deleted, the local default branch synced. The
    active-issue marker is kept here BY HAND (Write `<NNN>` to the path `retainer-state.sh path
    active-issue` prints on taking; on closing run `retainer-state.sh clear <NNN>`, which removes the

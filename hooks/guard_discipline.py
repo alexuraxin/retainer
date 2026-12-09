@@ -1098,7 +1098,7 @@ def _strip_heredocs(command: str) -> str:
 # it REFUSES if the remote branch moved ahead — exactly the operation it was invented for.
 # Without it the agent had no safe way to publish the rebased: a plain push is rejected,
 # force is closed, and "delete the branch and push again" CLOSES its PR irreversibly (two PRs
-# with review verdicts were lost). Meanwhile rebasing is mandatory — the merge lock demands it.
+# with review verdicts were lost). A rebase is still the way out of a conflict with the base.
 _LEASE_PUSH = re.compile(_join(_GIT, r"push\b[^|;&\n]*--force-with-lease"))
 # Task branch: a name from the flow (`issue-<N>-<slug>`), not an arbitrary one.
 _ISSUE_REF = re.compile(r"(?<![\w/-])issue-\d+")

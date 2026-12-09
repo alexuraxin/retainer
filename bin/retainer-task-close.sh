@@ -66,7 +66,9 @@ API="${GITEA_URL:-$(retainer_cfg tracker_url http://localhost:3000)}/api/v1"
 TOKEN="$(retainer_token)"
 [ -n "$TOKEN" ] || { echo "no tracker token — cannot close the task"; exit 2; }
 
-api(){ curl -s --max-time 15 -H "Authorization: token $TOKEN" "$@"; }
+# `-L`: a renamed owner answers its old path with a 307 and an HTML body; the merge lock reads the tasks
+# a PR closes and their criteria through this helper, by the address a remote names.
+api(){ curl -s -L --max-time 15 -H "Authorization: token $TOKEN" "$@"; }
 
 # ── --pr mode: cleanup bound to the merge ──────────────────────────────────────
 # Closing references are read from the PR body — the same text the tracker itself closes by. The Gitea forms
