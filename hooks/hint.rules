@@ -1,0 +1,18 @@
+# Engine recipes for hooks/memory_hint.py: one line is one hint, four fields.
+#
+#   <tool> | <hint|stop> | <text> | <regex>
+#
+# The line is split on " | " at most three times, so the regex, last, may carry "|" and ",".
+# The text may not carry " | ", the regex may not carry " ;; ". The tool is Bash, Write, Edit,
+# Agent or Task, or a comma list of them; the regex is searched in the Bash command, the
+# Write/Edit file path or the Agent/Task subagent type. "{root}" in the text is the plugin root.
+#
+# A row here fires in every project the engine manages, so it names only what holds in all of
+# them. A project's own lessons go into its memory notes, not here. A row is "hint": "stop"
+# refuses the first matching call of every turn in every project, and is the owner's to set in a
+# note.
+#
+# A line starting with a hash is a comment. Adding a hint means adding a line.
+
+Bash | hint | Tracker API: take the token with `. {root}/bin/retainer-config.sh; retainer_token` and never print it; look label ids up by name in one GET of the repo's labels and set them when the issue is created. | /api/v1/repos/
+Bash | hint | Before a push, check that `git remote get-url origin` (token masked) is the tracker you mean: another session in the same clone may have moved it. | \bgit\s+(?:-[Cc]\s+\S+\s+)*push\b

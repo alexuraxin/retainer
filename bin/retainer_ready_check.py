@@ -134,6 +134,30 @@ BLOCKS = (
     ),
     ('boundaries "what not to do"', r"boundaries|not to do|outside the task|out of scope"),
 )
+# Russian block headings do NOT count as the block: headings are machine-read markers and stay
+# English in every project. A missing block whose Russian heading is in the body gets the English
+# heading named in the refusal, at the same level. A row: the block, its Russian heading as a whole
+# word on a heading line, and the replacement. Headings start at level two, where the skeleton
+# keeps its blocks: the plan block pattern reads `## plan`, a level-one replacement is refused.
+RU_HEAD = r"^(#{{2,6}})[ \t]*{0}\b.*"
+RU_HEADS = (
+    (
+        "file list",
+        re.compile(RU_HEAD.format("файлы"), re.I | re.M),
+        r"\1 Files:",
+    ),
+    (
+        "plan by steps",
+        re.compile(RU_HEAD.format("план"), re.I | re.M),
+        r"\1 Plan by steps",
+    ),
+    (
+        'boundaries "what not to do"',
+        re.compile(RU_HEAD.format("границы"), re.I | re.M),
+        r"\1 Boundaries — what NOT to do",
+    ),
+)
+RENAME = " — the body has «{0}», rename it to «{1}»"
 # A dotfile name: `.gitignore`, `.git-blame-ignore-revs`, `.env.example`. The dot follows no word
 # character (`notes.markdown` is not `.markdown`), no other dot (`later...afterwards` is not
 # `.afterwards`) and no glob star (`tests/*.sh` is not `.sh`), and a letter comes first (`.5
@@ -294,12 +318,30 @@ def _deps_open(body: str, siblings: list[object]) -> list[int]:
 
 
 def _form_problems(body: str, comments: object, labels: list[Label]) -> list[str]:
-    """Complaints about the form: missing body blocks, absent grooming, no sufferer named."""
-    low = FENCE.sub("", COMMENT.sub("", body)).lower()
+    """Complaints about the form: missing body blocks, absent grooming, no sufferer named.
+
+    A missing block found under its Russian heading gets the heading to use: the first such
+    heading of the cleaned text, quoted as written.
+    """
+    clean = FENCE.sub("", COMMENT.sub("", body))
     found = []
     for name, pat in BLOCKS:
-        if not re.search(pat, low, re.MULTILINE):
-            found.append(f'no block "{name}"')
+        if re.search(pat, clean.lower(), re.MULTILINE):
+            continue
+        found.append(
+            'no block "{}"{}'.format(
+                name,
+                next(
+                    (
+                        RENAME.format(head[0].strip(), head.expand(row[2]))
+                        for row in RU_HEADS
+                        if row[0] == name
+                        for head in row[1].finditer(clean)
+                    ),
+                    "",
+                ),
+            ),
+        )
     texts = []
     if isinstance(comments, list):
         texts = [str(note.get("body", "")) for note in comments]

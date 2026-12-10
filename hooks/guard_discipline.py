@@ -614,9 +614,11 @@ _SECRET = (
     r"|\bsecrets?\.(?:ya?ml|json|toml|env|txt)\b|\bcredentials\.(?:json|ya?ml|txt)\b"
 )
 # A secret in a READ CONTEXT: after cat/base64/… , in `@file` (curl -d/-F @file) or in `< file`.
+# A two-letter read verb is a whole word, `od` inside `chmod` reads nothing; a longer one also
+# matches as a suffix, so `zcat`, `lz4cat` and `gbase64` read.
 _SECRET_READ = re.compile(
     _join(
-        r"(?:cat|base64|xxd|od|nl|head|tail|less|more|gpg|openssl)\s+[^|;&]*(?:",
+        r"(?:cat|base64|xxd|head|tail|less|more|gpg|openssl|(?<!\w)g?(?:od|nl))\s+[^|;&]*(?:",
         _SECRET,
         r")|@[^\s|;&]*(?:",
         _SECRET,
@@ -998,9 +1000,9 @@ def _launcher_argv(words: list[str]) -> list[str]:
 
 
 def _launcher_script(argv: list[str]) -> list[str]:
-    """Launcher script: everything after `eval`, otherwise the argument following the `-c` flag."""
+    """Launcher script: `eval` arguments joined, as the shell joins them, or the `-c` one."""
     if Path(argv[0]).name == "eval":
-        return argv[1:]
+        return argv[1:] and [" ".join(argv[1:])]
     for index, word in enumerate(argv[1:], start=1):
         if _LAUNCH_FLAG.match(word):
             return argv[index + 1 : index + 2]
@@ -1293,7 +1295,7 @@ def _restorable_target(path: str) -> bool:
     return normalized.name in _RESTORABLE_NAMES
 
 
-def _scratch_only(command: str) -> bool:
+def _scratch_only(command: str, named: bool) -> bool:
     """All command targets are certainly restorable — the destructive act on them is empty.
 
     The rule judged the VERB and did not look at the TARGET, so cleaning a temp dir was blocked
@@ -1331,7 +1333,7 @@ def _scratch_only(command: str) -> bool:
     # The heredoc body is stripped before parsing: the shell does not execute the text inside it,
     # and a decoy
     # `d=$(mktemp -d)` from there would lift the rule without creating any directory.
-    segments = _lex_segments(_strip_heredocs(command))
+    segments = _lex_segments(_cut_redirects(_strip_heredocs(command), named))
     if not segments:
         return False  # nothing to parse (including when a comment ate everything) — cannot decide
     if _LITERAL_SEP.search(_strip_heredocs(command)):
@@ -1344,6 +1346,75 @@ def _scratch_only(command: str) -> bool:
 # an escaped line break (a continued command), a quoted lone `;`. The lexer cuts one command apart
 # there, so the per-segment check would miss the act after the cut. Fail-closed: no exception.
 _LITERAL_SEP = re.compile(r"\\[;\n]|(['\"]);\1")
+
+# A redirect is not a word of the command: it names no target to delete and no package to install.
+# Outside quotes, an operator whose target is one plain word, ended by a blank, a separator or the
+# end of the command, is cut out of the text together with that target. A piece of text that ends
+# where a quoted span begins ends mid-word, so there the target needs a real separator after it.
+# A descriptor number glued to the operator goes too, but only at a word start: a piece that
+# follows a quoted span starts mid-word, and its digits belong to that word. Any other target
+# (quoted, escaped, with a substitution, a `#` or a brace) leaves the redirect in place, judged as
+# before. A quoted operator is data and stays a plain word.
+_REDIRECT_OP = r"(?:(?<=[ \t\n;|&])\d+)?(?:&>>?|>>|>&|[<>])[ \t]*"
+_PLAIN_TARGET = r"[\w./@%+,:=~-]"
+# A target may also name a variable (`$SP/pip.log`, `${SP}/x`) where the shell that runs the
+# redirect expands it: to one file name, or it refuses the redirect as ambiguous. Text inside a
+# launcher script or a heredoc body was expanded by an outer shell first, so there it is no target.
+_NAMED_TARGET = _join(_PLAIN_TARGET, r"|\$\w|\$\{\w+\}")
+# The shell splits words on a space, a tab and a line break only; any other blank, a no-break space
+# included, is part of the word.
+_WORD_END = r"(?=[ \t\n;|&<>])"
+_WORD_OR_TEXT_END = r"(?=[ \t\n;|&<>]|$)"
+
+
+def _redirect_rule(target: str, end: str) -> re.Pattern[str]:
+    """An operator, then a whole target of the given characters, then the given end."""
+    return re.compile(_join(_REDIRECT_OP, "(?:", target, ")+", end))
+
+
+# (inside the text, at its end) for plain targets and for targets that may name a variable.
+_REDIRECTS = types.MappingProxyType(
+    {
+        False: (
+            _redirect_rule(_PLAIN_TARGET, _WORD_END),
+            _redirect_rule(_PLAIN_TARGET, _WORD_OR_TEXT_END),
+        ),
+        True: (
+            _redirect_rule(_NAMED_TARGET, _WORD_END),
+            _redirect_rule(_NAMED_TARGET, _WORD_OR_TEXT_END),
+        ),
+    },
+)
+_QUOTED_SPAN = re.compile(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"|\\.", re.DOTALL)
+
+
+def _cut_redirects(command: str, named: bool) -> str:
+    """The command with every unquoted redirect to a plain target cut out."""
+    inside, last = _REDIRECTS[named]
+    # A blank before the first word: a descriptor there stands at a word start. Every reader of
+    # the result skips leading blanks, so it stays.
+    cut = [
+        _join((inside if quoted else last).sub(" ", bare), quoted)
+        for bare, quoted in _bare_and_quoted(_join(" ", command))
+    ]
+    return "".join(cut)
+
+
+def _bare_and_quoted(text: str) -> list[tuple[str, str]]:
+    """The text as pairs of an unquoted piece and the quoted span after it; the last span is ''."""
+    pairs: list[tuple[str, str]] = []
+    start = 0
+    for quoted in _QUOTED_SPAN.finditer(text):
+        bare = text[start : quoted.start()]
+        pairs.append((bare, quoted.group(0)))
+        start = quoted.end()
+    pairs.append((text[start:], ""))
+    return pairs
+
+
+def _names_expand_here(command: str, depth: int) -> bool:
+    """A `$name` redirect target is expanded by the shell that runs it: top level, no heredoc."""
+    return depth == 0 and _HEREDOC_OPEN.search(command) is None
 
 
 def _destructive_vars(segments: list[list[str]]) -> dict[str, str]:
@@ -1358,7 +1429,7 @@ def _destructive_vars(segments: list[list[str]]) -> dict[str, str]:
     # (`d=$HOME`, `` d=`pwd` ``) must poison the name, not roll it back to the stand-in path.
     counts = _assigned_counts(segments)
     variables = _once_assigned(_mktemp_vars(segments), counts)
-    variables.update(_once_assigned(_readable_vars(segments), counts))
+    variables.update(_once_assigned(_readable_vars(segments, counts), counts))
     # The environment is a default, and it acts only while the command did not touch the name at
     # all: a value
     # assigned in the command itself may be unreadable, and then there is nothing to decide by.
@@ -1383,13 +1454,136 @@ def _once_assigned(
     return kept
 
 
-def _readable_vars(segments: list[list[str]]) -> dict[str, str]:
-    """Literal values of assignments: a value with a substitution is not a path."""
+def _readable_vars(
+    segments: list[list[str]],
+    counts: dict[str, int],
+) -> dict[str, str]:
+    """Literal values of assignments, plus values built only from names resolved EARLIER.
+
+    A value with a substitution is not a path, unless every `$name` in it names a variable assigned
+    once, before it, to a path already known: the shell expands it at that point, so the text
+    decides it. A later or a reassigned name leaves the value unknown.
+    """
     kept: dict[str, str] = {}
     for name, path in _shell_vars(segments).items():
         if not _SUBSTITUTION.search(path):
             kept[name] = path
+    kept.update(_built_vars(segments, counts))
     return kept
+
+
+def _built_vars(
+    segments: list[list[str]],
+    counts: dict[str, int],
+) -> dict[str, str]:
+    """Names assigned once, resolved in order: each may use only the names resolved before it."""
+    known = {} if counts.get("HOME") else {"HOME": str(HOME)}
+    for name, raw in _assignments_in_order(segments):
+        resolved = _resolved_value(raw, known) if counts.get(name) == 1 else None
+        if resolved is not None:
+            known[name] = resolved
+    return known
+
+
+def _resolved_value(raw: str, known: dict[str, str]) -> str | None:
+    """The value expanded through known names; None when anything stays unknown."""
+    expanded = _expand(raw, known)
+    if expanded is None or _SUBSTITUTION.search(expanded):
+        return None
+    return expanded
+
+
+def _assignments_in_order(segments: list[list[str]]) -> list[tuple[str, str]]:
+    """Leading assignments of every segment, in the order the shell performs them."""
+    found: list[tuple[str, str]] = []
+    for words in segments:
+        for word in words:
+            assign = _ASSIGN.match(word)
+            if not assign:
+                break
+            found.append((assign.group(1), assign.group(2)))
+    return found
+
+
+# A find that deletes only caches a run regenerates: start paths, exactly one cache name, the
+# narrowing predicates below, and `-exec rm <flags> {} +` as the whole tail. An alternative, a
+# negation, a group, another name or a second action widen what is matched, so they refuse.
+_CACHE_FIND_NARROWING = frozenset(("-name", "-type", "-path"))
+_FIND_PRUNE = "-prune"
+_FIND_EXEC = "-exec"
+# A negation starts the expression before any flag. A leading `,` is an error to find.
+_FIND_NOT = "!"
+# A group can hold an alternative, and a process substitution runs a command, so a find with
+# either refuses. Both end in a `)`, alone or glued to another (`))`) in the lexer's words; a `(`
+# without one is a syntax error to bash. A pattern holding a `)` refuses too, as the price.
+_FIND_GROUP_END = ")"
+_FIND_PLACEHOLDER = "{}"
+_FIND_CACHE_TAIL = (_FIND_PLACEHOLDER, "+")
+_FIND_BRACE = "{"
+_FIND_VERB = "find"
+_RM_VERB = "rm"
+_RM_FLAG = re.compile(r"^-[A-Za-z]+$")
+
+
+def _find_cache_only(words: list[str]) -> bool:
+    """The segment is a find whose only deletion is of cache directories named in it."""
+    argv = _leading_launcher_off(words)
+    if [Path(word).name for word in argv[:1]] != [_FIND_VERB]:
+        return False
+    if _FIND_EXEC not in argv or any(map(_shell_rewrites, argv)):
+        return False
+    action = argv.index(_FIND_EXEC)
+    predicates = _find_expression(argv[1:action])
+    return _cache_filter(predicates) and _cache_rm(argv[action + 1 :])
+
+
+def _leading_launcher_off(words: list[str]) -> list[str]:
+    """The words from the verb on: only the assignments and wrappers before it are dropped."""
+    for idx, word in enumerate(words):
+        if not (_ASSIGN.match(word) or _is_wrapper(word)):
+            return words[idx:]
+    return []
+
+
+def _shell_rewrites(word: str) -> bool:
+    """A word the shell rewrites before find reads it: a substitution, braces or a group."""
+    if _FIND_GROUP_END in word or _SUBSTITUTION.search(word):
+        return True
+    return _FIND_BRACE in word and word != _FIND_PLACEHOLDER
+
+
+def _find_expression(words: list[str]) -> list[str]:
+    """The expression part of find's words: start paths before it are not judged."""
+    for idx, word in enumerate(words):
+        if word.startswith(_FLAG_PREFIX) or word == _FIND_NOT:
+            return words[idx:]
+    return []
+
+
+def _cache_filter(predicates: list[str]) -> bool:
+    """Exactly one `-name` of a cache, plus only narrowing predicates with their arguments."""
+    names: list[str] = []
+    stream = iter(predicates)
+    for word in stream:
+        if word == _FIND_PRUNE:
+            continue
+        argument = next(stream, "")
+        if word not in _CACHE_FIND_NARROWING:
+            return False
+        if word == "-name":
+            names.append(argument)
+    return len(names) == 1 and names[0] in _RESTORABLE_NAMES
+
+
+def _cache_rm(action: list[str]) -> bool:
+    """The action is plain `rm` with short flags only (`-rf`), then `{}` and `+` last."""
+    cut = len(action) - len(_FIND_CACHE_TAIL)
+    head = action[:cut]
+    if tuple(action[cut:]) != _FIND_CACHE_TAIL:
+        return False
+    if head[:1] != [_RM_VERB]:
+        return False
+    return all(_RM_FLAG.match(word) for word in head[1:])
 
 
 def _segment_restorable(words: list[str], variables: dict[str, str]) -> bool:
@@ -1398,6 +1592,8 @@ def _segment_restorable(words: list[str], variables: dict[str, str]) -> bool:
     if not any(pattern.search(joined) for pattern in DANGEROUS_CMD):
         return True
     verb, _ = _segment_verb(words)
+    if Path(verb).name == _FIND_VERB:
+        return _find_cache_only(words)
     if verb not in _PATH_TARGET_VERBS:
         return False
     targets = _scratch_targets([words], variables)
@@ -1410,7 +1606,7 @@ def _destructive_hit(command: str, depth: int = 0) -> bool:
     """Destructive act in a command: by the defused view plus recursion into shell launchers."""
     view = _cmd_view(_strip_heredocs(command))
     if any(pattern.search(view) for pattern in DANGEROUS_CMD):
-        return not _scratch_only(command)
+        return not _scratch_only(command, _names_expand_here(command, depth))
     if _LEASE_PUSH.search(view) and not _lease_push_ok(view):
         return True
     if depth >= _LAUNCH_DEPTH_MAX:
@@ -1831,7 +2027,8 @@ def _dependency_hit(command: str, depth: int = 0) -> str | None:
     not a command, otherwise a document that says `pip install …` could not be written. Launchers
     are recursed into: `bash -c '<verb>'` would otherwise lift the rule entirely.
     """
-    hit = _dependency_in_view(_cmd_view(_strip_heredocs(command)))
+    named = _names_expand_here(command, depth)
+    hit = _dependency_in_view(_cmd_view(_cut_redirects(_strip_heredocs(command), named)))
     if hit is not None or depth >= _LAUNCH_DEPTH_MAX:
         return hit
     for script in _launcher_scripts(command):

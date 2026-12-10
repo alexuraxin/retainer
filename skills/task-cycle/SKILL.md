@@ -246,7 +246,7 @@ a signal of rationalization, not fact. A subagent's success report — verify in
 a question about its BOUNDARY goes through a different gate and is not governed by the list in `references/stop-and-ask.md` (see
 "Task intake"):
 
-**Read `references/stop-and-ask.md` before ending a turn on a question, a wait or a handoff** — what
+**Read `references/stop-and-ask.md` before ending a turn on a question, a wait or a handoff, or handing a task to a peer** — what
 `auto` and `off` allow, the `handoff: <code>` line and its codes, the decision through the
 question tool, and the list of cases that do stop the work.
 

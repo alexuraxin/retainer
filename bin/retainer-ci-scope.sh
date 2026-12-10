@@ -173,7 +173,8 @@ for changed in "$@"; do
       add "tests/test_stop_gate.sh"; add "tests/test_guard_wiring.sh"
       add "tests/test_write_advice.sh"; add "tests/test_session_context.sh"
       add "tests/test_cd_paths.sh"; add "tests/test_box_smoke.sh"
-      add "tests/test_memory_recall.sh"; add "tests/test_price_advice.sh"; continue ;;
+      add "tests/test_memory_recall.sh"; add "tests/test_price_advice.sh"
+      add "tests/test_memory_hint.sh"; continue ;;
     # The launcher every hook runs through: its cases live with the installer, and the box smoke runs
     # each declared hook through it.
     hooks/retainer-python)
@@ -222,6 +223,13 @@ for changed in "$@"; do
     # The search-hint branch of the write advisor: its cases live in the advisor's corpus.
     hooks/search_advice.py)
       add "tests/test_write_advice.sh"; continue ;;
+    # The hint library: its own corpus, plus the two hooks that load it -- the price hook folds its
+    # answer through it, the recall reads notes with it.
+    hooks/memory_hint.py)
+      add "tests/test_memory_hint.sh"; add "tests/test_price_advice.sh"
+      add "tests/test_memory_recall.sh"; continue ;;
+    hooks/hint.rules)
+      add "tests/test_memory_hint.sh"; add "tests/test_box_smoke.sh"; continue ;;
     # The lexer of the relative-path hook: its cases live in the hook's corpus.
     hooks/cd_paths_lex.py)
       add "tests/test_cd_paths.sh"; continue ;;

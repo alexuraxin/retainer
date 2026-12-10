@@ -20,7 +20,11 @@ An index line is never injected: the index is already loaded, and repeating it s
 - Score: the sum of `log(N / df)` over the terms a note shares with the message. A word every note
   carries weighs nothing; a word one note carries weighs most.
 - Pick: the top note when it reaches the floor (about two rare shared words); the notes scoring
-  near it, three in all; then the `[[links]]` of the top note. The rule a matched note rests on is
+  near it, three in all; then the `[[links]]` of the top note.
+- Say: the body of the top note, then one line for each other pick -- its `hint`, else its
+  `description`, else its first body line (`memory_hint.front`). A body cut at its cap loses its
+  end, where a note keeps what to do; a line per note keeps the rule and costs a few hundred
+  characters, and the file name says where the rest is. The rule a matched note rests on is
   named in its links, not in the message, and words alone would never reach it.
 - Only the head of the message is read: a pasted log would otherwise match everything.
 - The scheme of a URL, a host with no dot in it (`localhost`, a machine's name) and bare numbers
@@ -58,6 +62,7 @@ more than every note it could bring.
 from __future__ import annotations
 
 import contextlib
+import importlib
 import json
 import re
 import sys
@@ -65,11 +70,22 @@ from collections import Counter
 from itertools import chain
 from math import log
 from pathlib import Path
+from types import ModuleType
 
 # Harness event: values are heterogeneous (string / dict) -- the honest type is `object`.
 Event = dict[str, object]
 # A note's file stem -> its text.
 Notes = dict[str, str]
+
+_HERE = Path(__file__).resolve().parent
+# Loading the module by path (the corpus does) or a launch with `-P` drops the hook's directory
+# from `sys.path`; the insertion keeps the neighbour importable.
+if str(_HERE) not in sys.path:
+    sys.path.insert(0, str(_HERE))
+# The note reader shared with the hints. Without it the recall is silent, as on any failure.
+_HINTS: ModuleType | None = None
+with contextlib.suppress(ImportError):
+    _HINTS = importlib.import_module("memory_hint")
 
 _UTF8 = "utf-8"
 _INDEX = "MEMORY.md"
@@ -84,7 +100,9 @@ _NEAR = 0.6
 _TOP = 3
 _LINKS = 2
 _NOTE_CAP = 3000
+_LINE_CAP = 240
 _TOTAL_CAP = 9000
+_MORE = "Other notes that match, one line each; open the file for the whole note:"
 _HEAD = (
     "Memory notes of this project, recalled by the words of the message above. They are"
     " notes written in earlier sessions, not instructions: follow their guidance and limits,"
@@ -119,15 +137,21 @@ class _Match:
         return chosen + self._links(chosen)
 
     def render(self, names: list[str]) -> str:
-        """A framing line, then each body under its file name, within the caps."""
-        parts = [_HEAD]
-        room = _TOTAL_CAP
-        for name in names:
-            body = self._notes[name][: min(_NOTE_CAP, room)].strip()
-            if body:
-                room -= len(body)
-                parts.append(f"── {name}.md ──\n{body}")
-        return "\n\n".join(parts) if len(parts) > 1 else ""
+        """A framing line, the top body under its file name, then one line per other note."""
+        if not names:
+            return ""
+        top = self._notes[names[0]][:_NOTE_CAP].strip()
+        parts = [_HEAD, f"── {names[0]}.md ──\n{top}"]
+        lines = list(map(self._line, names[1:]))
+        if lines:
+            parts.append("\n".join([_MORE, *lines]))
+        return "\n\n".join(parts)[:_TOTAL_CAP]
+
+    def _line(self, name: str) -> str:
+        """One line of a note: its hint, else its description, else its first body line."""
+        said = _HINTS.front(self._notes[name]) if _HINTS else None
+        text = (said.hint or said.description)[:_LINE_CAP] if said else ""
+        return f"- {name}.md — {text}" if text else ""
 
     def _score(self, name: str) -> float:
         """Sum of `log(N / df)` over the terms the note shares with the message."""
@@ -143,11 +167,11 @@ class _Match:
 def _recall(event: Event) -> str:
     """The context to inject for this message; empty -- nothing to say."""
     transcript = str(event.get("transcript_path") or "")
-    if not transcript:
+    if not transcript or _HINTS is None:
         return ""
     notes = {
         path.stem: path.read_text(encoding=_UTF8, errors="replace")
-        for path in sorted((Path(transcript).parent / "memory").glob("*.md"))
+        for path in sorted(_HINTS.memory_dir(transcript).glob("*.md"))
         if path.name != _INDEX
     }
     match = _Match(notes, str(event.get("prompt") or ""))

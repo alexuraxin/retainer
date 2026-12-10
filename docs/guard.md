@@ -12,7 +12,9 @@ each `Bash` command before it runs and blocks five things:
 | A config it cannot read | every command in a repository whose `.retainer/config.toml` leaves an array or a multiline value unclosed, or is not UTF-8 | always on |
 
 Not blocked: a single `rm file`, a normal `push`, installing what is already declared (`npm ci`,
-`pip install -r`, `uv sync`, `pip install -e .`), system managers like `brew`.
+`pip install -r`, `uv sync`, `pip install -e .`, also with its output redirected), system managers
+like `brew`. `rm -rf` of a temp directory or a run cache passes, and so does a `find` that wipes only
+`__pycache__` or `.pytest_cache` with `-exec rm -rf {} +`.
 
 The guard judges only `Bash`. File edits (`Edit`, `Write`) are closed by the harness `deny` rules, not by the
 guard. A rule in `~/.claude/settings.json` must use `Edit(//full/path)` or `Edit(~/path)`: a single leading

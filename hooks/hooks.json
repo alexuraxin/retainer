@@ -50,7 +50,7 @@
         ]
       },
       {
-        "matcher": "Bash|Agent|Task",
+        "matcher": "Bash|Write|Edit|Agent|Task",
         "hooks": [
           {
             "type": "command",

@@ -80,3 +80,24 @@ Cleaning your own trail (closing YOUR task, deleting YOUR merged branch) does no
   mask with edits on top (see [[guardrails]] and systematic-debugging).
 - A guard refusal / a deferred edit of a protected file → a line in the error journal AT ONCE, in
   the moment.
+
+## Handing a task to a peer session
+
+A task handed to another session on this machine (a message to an idle session) opens with one
+line, and nothing comes before it:
+
+    #123 · a hand-off names its task on the first line
+
+The task number, ` · `, a short title; the rest of the hand-off goes below it. This is the line the
+owner sees first in that tab, and the one a later search of the transcripts finds by number.
+
+The line does not name the tab. An agent cannot rename another session: `/rename` is typed by a
+person in that tab, and `--name` is set only at launch. Nor does the harness take the tab's title from
+a peer's message: sessions opened by a hand-off whose first line already carried the number got no
+title from it, and when the harness writes a title, it is its own summary of the conversation. So the
+sender's report to the owner lists every session it keeps busy, with its task and a command ready to
+type in that tab:
+
+| Session | Task | In that tab |
+|---|---|---|
+| worker-1 | #123 · a hand-off names its task on the first line | `/rename #123 hand-off names its task` |

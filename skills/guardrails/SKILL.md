@@ -48,7 +48,8 @@ workflows, the regulation, agent instructions, the guard itself and its config.
   decision. The manager registry is closed: others are not judged until their form is met live.
   Restoring the declared (`npm ci`, `pip install -r`, `poetry install`, `uv sync`), installing your
   own project (`pip install -e .`), bootstrapping the manager (`pip install -U pip`) and system
-  managers (`brew`) are not touched.
+  managers (`brew`) are not touched. A redirect (`> pip.log 2>&1`) names no package; a quoted
+  operator (`'>'`) is a plain word and is judged as one.
 - **The destructive gate** (opt-in, `guard_destructive = true`, legacy `guard_git`): `reset --hard`,
   `clean -f`, `branch -D`, `checkout .`, `restore .`, force-push (also by a `+ref` refspec), a push
   that deletes remote refs (`:ref`, `--delete`, `-d`, `--mirror`), **`rm -rf`**, `find -delete` and
@@ -58,10 +59,15 @@ workflows, the regulation, agent instructions, the guard itself and its config.
   quotes) — a mention in a commit message/`echo` is not cut. (The list was vetted against, among
   others, Roo deniedCommands.) An exception by TARGET: `rm -rf` passes when ALL targets are
   recoverable by definition — a system temp directory (including one made by `mktemp -d` in the same
-  command) or a run cache (`__pycache__`, `.pytest_cache`). The target is normalized before the
-  check, so climbing out of a temp directory with dots stays a block, and a managed repository
-  inside a temp directory is work, not trash. `find` has no such exception: `find <temp> -delete`
-  is refused too.
+  command, or a path built from a temp path assigned earlier in it) or a run cache (`__pycache__`,
+  `.pytest_cache`). A redirect to a plain file name (`2>/dev/null`, `>$SP/log` at the top level)
+  is not a target. The target is normalized before the check, so climbing out of a temp
+  directory with dots stays a block, and a managed repository inside a temp directory is work,
+  not trash. `find` passes only when it wipes nothing but a run
+  cache: one `-name __pycache__` or `-name .pytest_cache`, optionally `-type`, `-path`, `-prune`,
+  and `-exec rm -rf {} +` as the whole tail, `rm` taking short flags only. Anything else
+  (`-delete`, `-o`, `!`, `\;`, a second action, a word with `$` or braces, a long flag or `--` in
+  the action) is refused, `find <temp> -delete` included.
 
 ## An honest boundary
 

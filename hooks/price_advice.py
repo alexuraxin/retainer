@@ -46,11 +46,19 @@ Two answers
 The refusal is decided only after its mark is written. A mark that cannot be written leaves the
 price alone, so a broken state directory can never refuse twice.
 
+Hints
+─────
+The same call also carries the one-line hints of `memory_hint.py`: memory notes and engine recipes
+whose trigger the call fires, Write and Edit calls included. They are folded into this hook's
+answer -- one call, one answer -- through the same once-mark and the same deny channel; that module
+names their rules. A missing module means no hints, never a refusal.
+
 What the transcript says
 ────────────────────────
-Only its tail is read (the last 2 MB), and only after a call is recognised as heavy: every other
-Bash call pays the interpreter start alone, about 30 ms. The owner's message is a `user` entry that
-is not meta, not a sidechain and not a compaction summary, with text that does not start with `<`:
+Only its tail is read (the last 2 MB), and only after a call is recognised as heavy or fires a
+hint. Every other call pays the interpreter start and a read of the memory notes' heads. The
+owner's message is a `user` entry that is not meta, not a sidechain and not a compaction summary,
+with text that does not start with `<`:
 tool results, command echoes, cross-session messages and task notifications are not the owner. A
 message typed while a turn runs is stored as a `queued_command` attachment, and it is the owner's
 too unless it is marked meta. It is a question when it carries a `?` followed by a space or the
@@ -69,16 +77,27 @@ Fail-open: any other failure is silence and exit zero.
 from __future__ import annotations
 
 import contextlib
+import importlib
 import json
 import os
 import re
 import sys
 from collections.abc import Iterator
 from pathlib import Path
-from types import MappingProxyType
+from types import MappingProxyType, ModuleType
 
 # Harness event: values are heterogeneous (string / dict) -- the honest type is `object`.
 Event = dict[str, object]
+
+_HERE = Path(__file__).resolve().parent
+# The hook is called by absolute path, so its directory is `sys.path[0]` already; loading the
+# module by path (the corpus does) or a launch with `-P` drops it; the insertion keeps the hints.
+if str(_HERE) not in sys.path:
+    sys.path.insert(0, str(_HERE))
+# Loaded by call, fail-open: without the module the price still works, with no hints.
+_HINTS: ModuleType | None = None
+with contextlib.suppress(ImportError):
+    _HINTS = importlib.import_module("memory_hint")
 
 _UTF8 = "utf-8"
 # State lives where the write advisor keeps its turn marks: one home per engine.
@@ -157,6 +176,11 @@ class _Transcript:
         with Path(path).open("rb") as stream:
             stream.seek(max(0, os.path.getsize(path) - _TAIL))
             self._lines = stream.read().splitlines()
+
+    @classmethod
+    def owner(cls, path: str) -> str:
+        """The uuid of the owner's last message in the transcript at `path`; the hints' turn."""
+        return cls(path).turn()[0]
 
     def turn(self) -> tuple[str, bool]:
         """The uuid of the owner's last message, and whether it is a question still unanswered."""
@@ -247,7 +271,10 @@ def main() -> None:
     """Entry point: exit 0 always; a refusal travels in the answer, not in the code."""
     said: Event = {}
     with contextlib.suppress(Exception):
-        said = _decide(json.loads(sys.stdin.read() or "{}"))
+        event = json.loads(sys.stdin.read() or "{}")
+        said = _decide(event)
+        if _HINTS is not None and _managed(event):
+            said = _HINTS.fold(said, event, _once, _Transcript.owner)
     with contextlib.suppress(Exception):
         if said:
             inner = said["hookSpecificOutput"]
