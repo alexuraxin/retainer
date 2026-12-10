@@ -1,71 +1,58 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1020 300" width="1020" height="300" role="img" aria-label="The task cycle: issue, plan, plan check, code and tests, gate, review, PR, merge check, merge">
-  <style>
-    :root { --ink:#16181d; --paper:#ffffff; --mute:#636a75; --ok:#3dba6a; --no:#e5484d; --card:#f6f7f9; }
-    @media (prefers-color-scheme: dark) { :root { --ink:#e6e8ec; --paper:#0d1117; --mute:#9aa1ab; --card:#161b22; } }
-    .bg { fill: var(--paper); }
-    .ln { fill: none; stroke: var(--ink); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
-    .ic { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-    .node { fill: var(--paper); stroke: var(--ink); stroke-width: 5; }
-    .card { fill: var(--card); stroke: var(--ink); stroke-width: 3; }
-    .lbl { font: 600 16px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--ink); text-anchor: middle; }
-    .ttl { font: 700 17px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--ink); }
-    .knock { paint-order: stroke; stroke: var(--paper); stroke-width: 10px; stroke-linejoin: round; }
-    .sub { font: 400 13px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--mute); text-anchor: middle; }
-    .ret { fill: none; stroke: var(--mute); stroke-width: 3; stroke-dasharray: 2 8; stroke-linecap: round; }
-    .retlbl { font: 500 13px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--mute); text-anchor: middle; }
-    .mk { fill: none; stroke: var(--mute); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  </style>
-  <defs>
-    <marker id="ah" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path class="mk" d="M1 1 L9 5 L1 9"/>
-    </marker>
-  </defs>
-  <rect class="bg" width="1020" height="300" rx="24"/>
-  <path class="ln" d="M66 176 H954"/>
-  <path class="ret" d="M288 130 C288 90, 177 90, 177 126" marker-end="url(#ah)"/>
-  <text class="retlbl knock" x="232.5" y="92.0">contradictions</text>
-  <path class="ret" d="M510 130 C510 90, 415 90, 415 126" marker-end="url(#ah)"/>
-  <text class="retlbl knock" x="462.5" y="92.0">red</text>
-  <path class="ret" d="M621 130 C621 46, 383 46, 383 126" marker-end="url(#ah)"/>
-  <text class="retlbl knock" x="502.0" y="59.0">findings</text>
-  <circle class="node" cx="66" cy="176" r="36"/>
-  <g class="ic" transform="translate(66 176) scale(0.90)"><path d="M-20 -14 H20 V-5 A5 5 0 0 0 20 5 V14 H-20 V5 A5 5 0 0 0 -20 -5 Z M-6 -11 V-7 M-6 -2 V2 M-6 7 V11"/></g>
-  <circle class="node" cx="177" cy="176" r="36"/>
-  <g class="ic" transform="translate(177 176) scale(0.90)"><rect x="-15" y="-19" width="30" height="38" rx="3"/><path d="M-6 -19 V-23 H6 V-19 M-9 -8 L-6 -5 L-2 -10 M2 -7 H9 M-9 3 L-6 6 L-2 1 M2 4 H9 M-9 12 H9"/></g>
-  <circle class="node" cx="288" cy="176" r="36"/>
-  <g class="ic" transform="translate(288 176) scale(0.90)"><rect x="-15" y="-19" width="30" height="38" rx="3"/><path d="M-6 -19 V-23 H6 V-19 M-8 1 L-2 7 L9 -6"/></g>
-  <circle class="node" cx="399" cy="176" r="36"/>
-  <g class="ic" transform="translate(399 176) scale(0.90)"><path d="M-14 -12 L-26 0 L-14 12 M14 -12 L26 0 L14 12 M4 -16 L-4 16"/></g>
-  <circle class="node" cx="510" cy="176" r="36"/>
-  <g class="ic" transform="translate(510 176) scale(0.90)"><path d="M-8 -22 V2 L-20 20 H20 L8 2 V-22 M-12 -22 H12 M-14 12 H14"/></g>
-  <circle class="node" cx="621" cy="176" r="36"/>
-  <g class="ic" transform="translate(621 176) scale(0.90)"><circle cx="-5" cy="-5" r="13"/><path d="M5 5 L17 17"/></g>
-  <circle class="node" cx="732" cy="176" r="36"/>
-  <g class="ic" transform="translate(732 176) scale(0.90)"><circle cx="-8" cy="-14" r="5"/><circle cx="-8" cy="14" r="5"/><circle cx="12" cy="-4" r="5"/><path d="M-8 -9 V9 M7 -2 C-1 0 -6 3 -8 9"/></g>
-  <circle class="node" cx="843" cy="176" r="36"/>
-  <g class="ic" transform="translate(843 176) scale(0.90)"><rect x="-15" y="-3" width="30" height="22" rx="4"/><path d="M-8 -3 V-11 C-8 -23 8 -23 8 -11 V-3"/></g>
-  <circle cx="954" cy="176" r="38" fill="var(--ok)"/>
-  <path d="M936 177 L949 190 L973 164" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
-  <text class="lbl" x="66" y="242">Issue</text>
-  <text class="sub" x="66" y="262">no code</text>
-  <text class="sub" x="66" y="279">without a task</text>
-  <text class="lbl" x="177" y="242">Plan</text>
-  <text class="sub" x="177" y="262">addresses, steps,</text>
-  <text class="sub" x="177" y="279">criteria</text>
-  <text class="lbl" x="288" y="242">Plan check</text>
-  <text class="sub" x="288" y="262">plan-checker</text>
-  <text class="lbl" x="399" y="242">Code</text>
-  <text class="sub" x="399" y="262">+ tests</text>
-  <text class="lbl" x="510" y="242">Gate</text>
-  <text class="sub" x="510" y="262">one command</text>
-  <text class="lbl" x="621" y="242">Review</text>
-  <text class="sub" x="621" y="262">code-reviewer</text>
-  <text class="lbl" x="732" y="242">PR</text>
-  <text class="sub" x="732" y="262">commit #N</text>
-  <text class="lbl" x="843" y="242">Merge check</text>
-  <text class="sub" x="843" y="262">merge-checker</text>
-  <text class="sub" x="843" y="279">+ merge lock</text>
-  <text class="lbl" x="954" y="242">Merge</text>
-  <text class="sub" x="954" y="262">lesson into</text>
-  <text class="sub" x="954" y="279">memory</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 476" width="1200" height="476" role="img" aria-label="The task cycle: issue, plan, plan check, code with tests, gate, review, pull request, merge check, merge; a contradiction returns to the plan, a red gate or a review finding returns to the code.">
+<style>.cy0{animation:cy0 8.0s ease-out infinite}@keyframes cy0{0%,5.0%{opacity:0}8.0%,94%{opacity:1}100%{opacity:0}}.cy1{animation:cy1 8.0s ease-out infinite}@keyframes cy1{0%,11.2%{opacity:0}14.2%,94%{opacity:1}100%{opacity:0}}.cy2{animation:cy2 8.0s ease-out infinite}@keyframes cy2{0%,17.5%{opacity:0}20.5%,94%{opacity:1}100%{opacity:0}}.cy3{animation:cy3 8.0s ease-out infinite}@keyframes cy3{0%,23.8%{opacity:0}26.8%,94%{opacity:1}100%{opacity:0}}.cy4{animation:cy4 8.0s ease-out infinite}@keyframes cy4{0%,30.0%{opacity:0}33.0%,94%{opacity:1}100%{opacity:0}}.cy5{animation:cy5 8.0s ease-out infinite}@keyframes cy5{0%,36.2%{opacity:0}39.2%,94%{opacity:1}100%{opacity:0}}.cy6{animation:cy6 8.0s ease-out infinite}@keyframes cy6{0%,42.5%{opacity:0}45.5%,94%{opacity:1}100%{opacity:0}}.cy7{animation:cy7 8.0s ease-out infinite}@keyframes cy7{0%,48.8%{opacity:0}51.8%,94%{opacity:1}100%{opacity:0}}.cy8{animation:cy8 8.0s ease-out infinite}@keyframes cy8{0%,55.0%{opacity:0}58.0%,94%{opacity:1}100%{opacity:0}}.flow{animation:flow 1.2s linear infinite}@keyframes flow{to{stroke-dashoffset:-20}}@media (prefers-reduced-motion: reduce){*{animation:none !important}}</style>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#fff4e6"/><stop offset="1" stop-color="#ffe0ec"/></linearGradient>
+<linearGradient id="sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd84d"/><stop offset="1" stop-color="#ff5fa2"/></linearGradient>
+<linearGradient id="sea" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#22b8b4"/><stop offset="1" stop-color="#6b2fbf"/></linearGradient>
+<clipPath id="frame"><rect width="1200" height="476" rx="26"/></clipPath>
+<clipPath id="disc"><circle cx="1120" cy="40" r="150"/></clipPath>
+</defs>
+<g clip-path="url(#frame)">
+<rect width="1200" height="476" fill="url(#bg)"/>
+<g clip-path="url(#disc)"><circle cx="1120" cy="40" r="150" fill="url(#sun)" opacity="0.55"/><rect x="960" y="150" width="320" height="8" fill="#ffe0ec"/><rect x="960" y="128" width="320" height="7" fill="#ffe0ec"/><rect x="960" y="106" width="320" height="6" fill="#ffe0ec"/><rect x="960" y="84" width="320" height="5" fill="#ffe0ec"/><rect x="960" y="62" width="320" height="4" fill="#ffe0ec"/></g>
+<rect y="464" width="1200" height="12" fill="url(#sea)"/>
+<rect x="60" y="49" width="175" height="30" rx="4" fill="#1d0b3a"/><text x="147.5" y="70" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="16" font-weight="400" fill="#ff7ab6" text-anchor="middle" letter-spacing="2.5">THE TASK CYCLE</text>
+<g transform="skewX(-9)"><text x="81" y="130" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="48" letter-spacing="1" text-anchor="start" fill="#ff3d8b" transform="translate(4 4)">EVERY TASK, THE SAME ROUTE.</text><text x="81" y="130" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="48" letter-spacing="1" text-anchor="start" fill="#1d0b3a">EVERY TASK, THE SAME ROUTE.</text></g>
+<rect x="52" y="304" width="112" height="92" rx="12" fill="#1d0b3a"/><rect x="48" y="300" width="112" height="92" rx="12" fill="#ffffff" stroke="#1d0b3a" stroke-width="3"/>
+<g class="cy0"><rect x="48" y="300" width="112" height="92" rx="12" fill="#ff3d8b" stroke="#1d0b3a" stroke-width="3"/></g>
+<text x="60" y="326" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="15" font-weight="400" fill="#1d0b3a" text-anchor="start" >01</text>
+<text x="104.0" y="368" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="19" font-weight="400" fill="#1d0b3a" text-anchor="middle" letter-spacing="1">ISSUE</text>
+<rect x="176" y="304" width="112" height="92" rx="12" fill="#1d0b3a"/><rect x="172" y="300" width="112" height="92" rx="12" fill="#ffffff" stroke="#1d0b3a" stroke-width="3"/>
+<g class="cy1"><rect x="172" y="300" width="112" height="92" rx="12" fill="#ff3d8b" stroke="#1d0b3a" stroke-width="3"/></g>
+<text x="184" y="326" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="15" font-weight="400" fill="#1d0b3a" text-anchor="start" >02</text>
+<text x="228.0" y="368" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="19" font-weight="400" fill="#1d0b3a" text-anchor="middle" letter-spacing="1">PLAN</text>
+<rect x="300" y="304" width="112" height="92" rx="12" fill="#1d0b3a"/><rect x="296" y="300" width="112" height="92" rx="12" fill="#ffffff" stroke="#1d0b3a" stroke-width="3"/>
+<g class="cy2"><rect x="296" y="300" width="112" height="92" rx="12" fill="#ff3d8b" stroke="#1d0b3a" stroke-width="3"/></g>
+<text x="308" y="326" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="15" font-weight="400" fill="#1d0b3a" text-anchor="start" >03</text>
+<text x="352.0" y="356" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="18" font-weight="400" fill="#1d0b3a" text-anchor="middle" letter-spacing="1">PLAN</text>
+<text x="352.0" y="378" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="18" font-weight="400" fill="#1d0b3a" text-anchor="middle" letter-spacing="1">CHECK</text>
+<rect x="424" y="304" width="112" height="92" rx="12" fill="#1d0b3a"/><rect x="420" y="300" width="112" height="92" rx="12" fill="#ffffff" stroke="#1d0b3a" stroke-width="3"/>
+<g class="cy3"><rect x="420" y="300" width="112" height="92" rx="12" fill="#ff3d8b" stroke="#1d0b3a" stroke-width="3"/></g>
+<text x="432" y="326" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="15" font-weight="400" fill="#1d0b3a" text-anchor="start" >04</text>
+<text x="476.0" y="356" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="18" font-weight="400" fill="#1d0b3a" text-anchor="middle" letter-spacing="1">CODE</text>
+<text x="476.0" y="378" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="18" font-weight="400" fill="#1d0b3a" text-anchor="middle" letter-spacing="1">+ TESTS</text>
+<rect x="548" y="304" width="112" height="92" rx="12" fill="#1d0b3a"/><rect x="544" y="300" width="112" height="92" rx="12" fill="#ffffff" stroke="#1d0b3a" stroke-width="3"/>
+<g class="cy4"><rect x="544" y="300" width="112" height="92" rx="12" fill="#ff3d8b" stroke="#1d0b3a" stroke-width="3"/></g>
+<text x="556" y="326" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="15" font-weight="400" fill="#1d0b3a" text-anchor="start" >05</text>
+<text x="600.0" y="368" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="19" font-weight="400" fill="#1d0b3a" text-anchor="middle" letter-spacing="1">GATE</text>
+<rect x="672" y="304" width="112" height="92" rx="12" fill="#1d0b3a"/><rect x="668" y="300" width="112" height="92" rx="12" fill="#ffffff" stroke="#1d0b3a" stroke-width="3"/>
+<g class="cy5"><rect x="668" y="300" width="112" height="92" rx="12" fill="#ff3d8b" stroke="#1d0b3a" stroke-width="3"/></g>
+<text x="680" y="326" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="15" font-weight="400" fill="#1d0b3a" text-anchor="start" >06</text>
+<text x="724.0" y="368" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="19" font-weight="400" fill="#1d0b3a" text-anchor="middle" letter-spacing="1">REVIEW</text>
+<rect x="796" y="304" width="112" height="92" rx="12" fill="#1d0b3a"/><rect x="792" y="300" width="112" height="92" rx="12" fill="#ffffff" stroke="#1d0b3a" stroke-width="3"/>
+<g class="cy6"><rect x="792" y="300" width="112" height="92" rx="12" fill="#ff3d8b" stroke="#1d0b3a" stroke-width="3"/></g>
+<text x="804" y="326" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="15" font-weight="400" fill="#1d0b3a" text-anchor="start" >07</text>
+<text x="848.0" y="368" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="19" font-weight="400" fill="#1d0b3a" text-anchor="middle" letter-spacing="1">PR</text>
+<rect x="920" y="304" width="112" height="92" rx="12" fill="#1d0b3a"/><rect x="916" y="300" width="112" height="92" rx="12" fill="#ffffff" stroke="#1d0b3a" stroke-width="3"/>
+<g class="cy7"><rect x="916" y="300" width="112" height="92" rx="12" fill="#ff3d8b" stroke="#1d0b3a" stroke-width="3"/></g>
+<text x="928" y="326" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="15" font-weight="400" fill="#1d0b3a" text-anchor="start" >08</text>
+<text x="972.0" y="356" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="18" font-weight="400" fill="#1d0b3a" text-anchor="middle" letter-spacing="1">MERGE</text>
+<text x="972.0" y="378" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="18" font-weight="400" fill="#1d0b3a" text-anchor="middle" letter-spacing="1">CHECK</text>
+<rect x="1044" y="304" width="112" height="92" rx="12" fill="#1d0b3a"/><rect x="1040" y="300" width="112" height="92" rx="12" fill="#ffffff" stroke="#1d0b3a" stroke-width="3"/>
+<g class="cy8"><rect x="1040" y="300" width="112" height="92" rx="12" fill="#22b35a" stroke="#1d0b3a" stroke-width="3"/></g>
+<text x="1052" y="326" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="15" font-weight="400" fill="#1d0b3a" text-anchor="start" >09</text>
+<text x="1096.0" y="368" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="19" font-weight="400" fill="#1d0b3a" text-anchor="middle" letter-spacing="1">MERGE</text>
+<path class="flow" d="M352.0 296 C352.0 236 228.0 236 228.0 296" fill="none" stroke="#6b2fbf" stroke-width="3" stroke-dasharray="8 6" stroke-linecap="round"/><path d="M221.0 286 L228.0 296 L235.0 286" fill="none" stroke="#6b2fbf" stroke-width="3" stroke-linecap="round"/><text x="290.0" y="243.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#6b2fbf" text-anchor="middle" >contradiction → back to the plan</text>
+<path class="flow" d="M724.0 296 C724.0 186 476.0 186 476.0 296" fill="none" stroke="#ff3d8b" stroke-width="3" stroke-dasharray="8 6" stroke-linecap="round"/><path d="M469.0 286 L476.0 296 L483.0 286" fill="none" stroke="#ff3d8b" stroke-width="3" stroke-linecap="round"/><text x="600.0" y="205.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#ff3d8b" text-anchor="middle" >red gate or a finding → back to the code</text>
+<text x="48" y="440" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#6b5a72" text-anchor="start" >A commit without the task number is refused. Five role agents check the plan, the diff and the result.</text>
+</g></svg>

@@ -1,5 +1,7 @@
 # Guard
 
+<img src="assets/diagrams/guard.svg" width="100%" alt="The guard blocks a destructive command before it runs, and the agent takes a safe way">
+
 One hook (`hooks/guard_discipline.py`) for every repository that has `.retainer/config.toml`. It checks
 each `Bash` command before it runs and blocks five things:
 
@@ -17,7 +19,11 @@ like `brew`. `rm -rf` of a temp directory or a run cache passes, and so does a `
 `__pycache__` or `.pytest_cache` with `-exec rm -rf {} +`.
 
 The guard judges only `Bash`. File edits (`Edit`, `Write`) are closed by the harness `deny` rules, not by the
-guard. A rule in `~/.claude/settings.json` must use `Edit(//full/path)` or `Edit(~/path)`: a single leading
+guard.
+
+<details><summary>How to write a <code>deny</code> rule, and paths after a <code>cd</code></summary>
+
+A rule in `~/.claude/settings.json` must use `Edit(//full/path)` or `Edit(~/path)`: a single leading
 slash points inside `~/.claude/` and closes nothing, and `Write(...)` rules are ignored.
 
 The harness judges a relative path in a Bash command from the session's directory, not from a `cd`
@@ -28,8 +34,13 @@ the text names: a command it cannot read whole (a comment, a backslash, command 
 subshell, a background `&`, a shell keyword, `eval` and the like) keeps the old judgment, and a `cd`
 it cannot follow or a command it does not know (a brace group, an alias that may `cd`) ends the
 rewriting at that step.
+</details>
 
 ## Where protection ends
+
+Four known gaps: another working tree, git itself, how `deny_sync` counts a rule, and spellings outside the list.
+
+<details><summary>Each gap and its workaround</summary>
 
 - **A rule names a path, not a repository.** A second working tree (`git worktree add`) or a clone
   in another directory holds the same tracked files under another path, and no rule written for
@@ -54,8 +65,13 @@ rewriting at that step.
   `find … | xargs rm`, `find -exec sh -c 'rm …'`, a verb called by full path (`/usr/bin/find`). A
   `#` inside a word ends the command for the guard but not for the shell, so whatever follows it
   (`echo a#; rm -rf app`) goes unjudged.
+</details>
 
 ## Turning it on
+
+The plugin wires the guard itself; a project needs `.retainer/config.toml` with `protected`. No config, no guard.
+
+<details><summary>What a project needs, and the old manual wiring</summary>
 
 The plugin wires the guard itself (`hooks/hooks.json`). Nothing goes into `~/.claude/settings.json`; remove
 any old manual wiring, or the guard runs twice.
@@ -66,17 +82,22 @@ A project needs:
 - the lines from `presets/gitignore.workstate` in `.gitignore`.
 
 No config, no guard: an unmanaged repository is skipped.
+</details>
 
 ## Unlocking
 
-Only the owner creates the key, in their own terminal: `touch <repo>/.retainer/unlock`. It is an empty file
+Only the owner creates the key, in their own terminal: `touch <repo>/.retainer/unlock`; it is an empty file
 and expires after 30 minutes. The guard's own wiring is unlocked by the global key `~/.retainer/unlock`.
+
+<details><summary>What the agent cannot do, and the edge cases</summary>
+
 The agent cannot issue either key: the guard refuses the write (touching a key that is still valid passes).
 The check is a coarse match on the command text, so a write after `cd` into the key's directory, or through
 a writer outside its verb list, still passes. The same match also refuses a command that only names
 another tree's `.retainer/unlock` next to a write verb, a search or a message text included.
 The project key also lifts the refusal on a config the guard cannot read. When the broken file lost or
 broke its own `unlock_file`, the default `.retainer/unlock` is the key.
+</details>
 
 ## Checking it works
 
@@ -84,16 +105,21 @@ broke its own `unlock_file`, the default `.retainer/unlock` is the key.
 bash ~/retainer/bin/guard-wiring-check.sh --project <path>
 ```
 
+<details><summary>Exit codes, and migrating an older project</summary>
+
 `0` the gate calls the engine check · `1` the gate checks wiring on its own · `2` no gate found ·
 `4` no check step · `5` the wiring points to a missing file (the agent runs unguarded).
 
 An older project whose `gate.sh` reads `~/.claude/settings.json` directly migrates once:
 `bash ~/retainer/bin/adopt-managed-plugin.sh <path> --dry-run`, then without `--dry-run`.
+</details>
 
 ## Updating
 
 Installed from GitHub: turn on auto-update once (`/plugin` → Marketplaces → retainer → Turn on
 auto-update), and Claude Code updates the plugin at startup. `/retainer:install` reports the switch.
+
+<details><summary>Updating from a folder</summary>
 
 With the marketplace added as a folder, refresh the catalog first, or the update silently does nothing:
 
@@ -103,3 +129,4 @@ claude plugin update retainer@retainer
 ```
 
 Then restart the session. `claude plugin list` shows the installed version.
+</details>

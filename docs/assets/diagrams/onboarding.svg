@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 452" width="1200" height="452" role="img" aria-label="Onboarding in five steps: install the plugin and bring the machine up, turn on updates, the settings page, connect a project, give it the first task.">
+<style>.st0{animation:st0 7.0s ease-out infinite}@keyframes st0{0%,4.3%{opacity:0}7.3%,94%{opacity:1}100%{opacity:0}}.st1{animation:st1 7.0s ease-out infinite}@keyframes st1{0%,12.9%{opacity:0}15.9%,94%{opacity:1}100%{opacity:0}}.st2{animation:st2 7.0s ease-out infinite}@keyframes st2{0%,21.4%{opacity:0}24.4%,94%{opacity:1}100%{opacity:0}}.st3{animation:st3 7.0s ease-out infinite}@keyframes st3{0%,30.0%{opacity:0}33.0%,94%{opacity:1}100%{opacity:0}}.st4{animation:st4 7.0s ease-out infinite}@keyframes st4{0%,38.6%{opacity:0}41.6%,94%{opacity:1}100%{opacity:0}}.flow{animation:flow 1.2s linear infinite}@keyframes flow{to{stroke-dashoffset:-20}}@media (prefers-reduced-motion: reduce){*{animation:none !important}}</style>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#fff4e6"/><stop offset="1" stop-color="#ffe0ec"/></linearGradient>
+<linearGradient id="sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd84d"/><stop offset="1" stop-color="#ff5fa2"/></linearGradient>
+<linearGradient id="sea" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#22b8b4"/><stop offset="1" stop-color="#6b2fbf"/></linearGradient>
+<clipPath id="frame"><rect width="1200" height="452" rx="26"/></clipPath>
+<clipPath id="disc"><circle cx="1120" cy="40" r="150"/></clipPath>
+</defs>
+<g clip-path="url(#frame)">
+<rect width="1200" height="452" fill="url(#bg)"/>
+<g clip-path="url(#disc)"><circle cx="1120" cy="40" r="150" fill="url(#sun)" opacity="0.55"/><rect x="960" y="150" width="320" height="8" fill="#ffe0ec"/><rect x="960" y="128" width="320" height="7" fill="#ffe0ec"/><rect x="960" y="106" width="320" height="6" fill="#ffe0ec"/><rect x="960" y="84" width="320" height="5" fill="#ffe0ec"/><rect x="960" y="62" width="320" height="4" fill="#ffe0ec"/></g>
+<rect y="440" width="1200" height="12" fill="url(#sea)"/>
+<rect x="60" y="49" width="133" height="30" rx="4" fill="#1d0b3a"/><text x="126.5" y="70" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="16" font-weight="400" fill="#ff7ab6" text-anchor="middle" letter-spacing="2.5">ONBOARDING</text>
+<g transform="skewX(-9)"><text x="81" y="130" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="48" letter-spacing="1" text-anchor="start" fill="#ff3d8b" transform="translate(4 4)">15 MINUTES. FIVE STEPS.</text><text x="81" y="130" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="48" letter-spacing="1" text-anchor="start" fill="#1d0b3a">15 MINUTES. FIVE STEPS.</text></g>
+<path class="flow" d="M120 290 H1080" stroke="#1d0b3a" stroke-width="3" stroke-dasharray="8 6" stroke-linecap="round"/>
+<rect x="54" y="182" width="208" height="236" rx="16" fill="#1d0b3a"/><rect x="48" y="176" width="208" height="236" rx="16" fill="#ffffff" stroke="#1d0b3a" stroke-width="3"/>
+<g class="st0"><rect x="48" y="176" width="208" height="236" rx="16" fill="#ff3d8b" opacity="0.12"/></g>
+<text x="70" y="236" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="44" font-weight="400" fill="#ff3d8b" text-anchor="start" >01</text>
+<text x="70" y="280" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="24" font-weight="400" fill="#1d0b3a" text-anchor="start" letter-spacing="1.2">INSTALL</text>
+<rect x="66" y="300" width="172" height="34" rx="8" fill="#1d0b3a"/>
+<text x="152" y="323" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#5ef2ff" text-anchor="middle" xml:space="preserve" >/retainer:install</text>
+<text x="70" y="372" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#6b5a72" text-anchor="start" >plugin, then the machine</text>
+<g class="st0"><g><g transform="rotate(-7 228 214)"><rect x="219.6" y="205.6" width="22.799999999999997" height="22.799999999999997" rx="3.6" fill="#1d0b3a"/><rect x="216.6" y="202.6" width="22.799999999999997" height="22.799999999999997" rx="3.6" fill="#22b35a" stroke="#1d0b3a" stroke-width="2.5"/><path d="M222.96 214.252 L226.992 218.032 L233.292 210.22" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></g></g></g>
+<rect x="278" y="182" width="208" height="236" rx="16" fill="#1d0b3a"/><rect x="272" y="176" width="208" height="236" rx="16" fill="#ffffff" stroke="#1d0b3a" stroke-width="3"/>
+<g class="st1"><rect x="272" y="176" width="208" height="236" rx="16" fill="#ff3d8b" opacity="0.12"/></g>
+<text x="294" y="236" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="44" font-weight="400" fill="#ff3d8b" text-anchor="start" >02</text>
+<text x="294" y="280" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="24" font-weight="400" fill="#1d0b3a" text-anchor="start" letter-spacing="1.2">UPDATES</text>
+<rect x="290" y="300" width="172" height="34" rx="8" fill="#1d0b3a"/>
+<text x="376" y="323" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#5ef2ff" text-anchor="middle" xml:space="preserve" >auto-update: on</text>
+<text x="294" y="372" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#6b5a72" text-anchor="start" >the guard is already on</text>
+<g class="st1"><g><g transform="rotate(-7 452 214)"><rect x="443.6" y="205.6" width="22.799999999999997" height="22.799999999999997" rx="3.6" fill="#1d0b3a"/><rect x="440.6" y="202.6" width="22.799999999999997" height="22.799999999999997" rx="3.6" fill="#22b35a" stroke="#1d0b3a" stroke-width="2.5"/><path d="M446.96 214.252 L450.992 218.032 L457.292 210.22" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></g></g></g>
+<rect x="502" y="182" width="208" height="236" rx="16" fill="#1d0b3a"/><rect x="496" y="176" width="208" height="236" rx="16" fill="#ffffff" stroke="#1d0b3a" stroke-width="3"/>
+<g class="st2"><rect x="496" y="176" width="208" height="236" rx="16" fill="#ff3d8b" opacity="0.12"/></g>
+<text x="518" y="236" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="44" font-weight="400" fill="#ff3d8b" text-anchor="start" >03</text>
+<text x="518" y="280" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="24" font-weight="400" fill="#1d0b3a" text-anchor="start" letter-spacing="1.2">SETTINGS</text>
+<rect x="514" y="300" width="172" height="34" rx="8" fill="#1d0b3a"/>
+<text x="600" y="323" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#5ef2ff" text-anchor="middle" xml:space="preserve" >/retainer:settings</text>
+<text x="518" y="372" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#6b5a72" text-anchor="start" >tracker, keys, autonomy</text>
+<g class="st2"><g><g transform="rotate(-7 676 214)"><rect x="667.6" y="205.6" width="22.799999999999997" height="22.799999999999997" rx="3.6" fill="#1d0b3a"/><rect x="664.6" y="202.6" width="22.799999999999997" height="22.799999999999997" rx="3.6" fill="#22b35a" stroke="#1d0b3a" stroke-width="2.5"/><path d="M670.96 214.252 L674.992 218.032 L681.292 210.22" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></g></g></g>
+<rect x="726" y="182" width="208" height="236" rx="16" fill="#1d0b3a"/><rect x="720" y="176" width="208" height="236" rx="16" fill="#ffffff" stroke="#1d0b3a" stroke-width="3"/>
+<g class="st3"><rect x="720" y="176" width="208" height="236" rx="16" fill="#ff3d8b" opacity="0.12"/></g>
+<text x="742" y="236" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="44" font-weight="400" fill="#ff3d8b" text-anchor="start" >04</text>
+<text x="742" y="280" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="24" font-weight="400" fill="#1d0b3a" text-anchor="start" letter-spacing="1.2">A PROJECT</text>
+<rect x="738" y="300" width="172" height="34" rx="8" fill="#1d0b3a"/>
+<text x="824" y="323" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#5ef2ff" text-anchor="middle" xml:space="preserve" >retainer-new.sh</text>
+<text x="742" y="372" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#6b5a72" text-anchor="start" >or two files in yours</text>
+<g class="st3"><g><g transform="rotate(-7 900 214)"><rect x="891.6" y="205.6" width="22.799999999999997" height="22.799999999999997" rx="3.6" fill="#1d0b3a"/><rect x="888.6" y="202.6" width="22.799999999999997" height="22.799999999999997" rx="3.6" fill="#22b35a" stroke="#1d0b3a" stroke-width="2.5"/><path d="M894.96 214.252 L898.992 218.032 L905.292 210.22" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></g></g></g>
+<rect x="950" y="182" width="208" height="236" rx="16" fill="#1d0b3a"/><rect x="944" y="176" width="208" height="236" rx="16" fill="#ffffff" stroke="#1d0b3a" stroke-width="3"/>
+<g class="st4"><rect x="944" y="176" width="208" height="236" rx="16" fill="#22b35a" opacity="0.12"/></g>
+<text x="966" y="236" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="44" font-weight="400" fill="#22b35a" text-anchor="start" >05</text>
+<text x="966" y="280" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="24" font-weight="400" fill="#1d0b3a" text-anchor="start" letter-spacing="1.2">FIRST TASK</text>
+<rect x="962" y="300" width="172" height="34" rx="8" fill="#1d0b3a"/>
+<text x="1048" y="323" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#5ef2ff" text-anchor="middle" xml:space="preserve" >an issue</text>
+<text x="966" y="372" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#6b5a72" text-anchor="start" >the cycle runs itself</text>
+<g class="st4"><g><g transform="rotate(-7 1124 214)"><rect x="1115.6" y="205.6" width="22.799999999999997" height="22.799999999999997" rx="3.6" fill="#1d0b3a"/><rect x="1112.6" y="202.6" width="22.799999999999997" height="22.799999999999997" rx="3.6" fill="#22b35a" stroke="#1d0b3a" stroke-width="2.5"/><path d="M1118.96 214.252 L1122.992 218.032 L1129.292 210.22" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></g></g></g>
+</g></svg>

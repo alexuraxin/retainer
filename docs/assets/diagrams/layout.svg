@@ -1,55 +1,48 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" width="960" height="420" role="img" aria-label="The engine is one plugin for all projects; each project adds its config and PROJECT.md">
-  <style>
-    :root { --ink:#16181d; --paper:#ffffff; --mute:#636a75; --ok:#3dba6a; --no:#e5484d; --card:#f6f7f9; }
-    @media (prefers-color-scheme: dark) { :root { --ink:#e6e8ec; --paper:#0d1117; --mute:#9aa1ab; --card:#161b22; } }
-    .bg { fill: var(--paper); }
-    .ln { fill: none; stroke: var(--ink); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
-    .ic { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-    .node { fill: var(--paper); stroke: var(--ink); stroke-width: 5; }
-    .card { fill: var(--card); stroke: var(--ink); stroke-width: 3; }
-    .lbl { font: 600 16px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--ink); text-anchor: middle; }
-    .ttl { font: 700 17px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--ink); }
-    .knock { paint-order: stroke; stroke: var(--paper); stroke-width: 10px; stroke-linejoin: round; }
-    .sub { font: 400 13px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--mute); text-anchor: middle; }
-    .ret { fill: none; stroke: var(--mute); stroke-width: 3; stroke-dasharray: 2 8; stroke-linecap: round; }
-    .retlbl { font: 500 13px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--mute); text-anchor: middle; }
-    .mk { fill: none; stroke: var(--mute); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  </style>
-  <defs>
-    <marker id="ah" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path class="mk" d="M1 1 L9 5 L1 9"/>
-    </marker>
-  </defs>
-  <rect class="bg" width="960" height="420" rx="24"/>
-  <rect class="card" x="24" y="24" width="396" height="372" rx="20"/>
-  <text class="ttl" x="48" y="62">Retainer plugin — one for all projects</text>
-  <rect class="card" x="540" y="24" width="396" height="372" rx="20"/>
-  <text class="ttl" x="564" y="62">Your project</text>
-  <path class="ln" d="M430 210 H528" marker-end="url(#ah)"/>
-  <text class="retlbl" x="480" y="178">installed</text>
-  <text class="retlbl" x="480" y="194">as a plugin</text>
-  <circle class="node" cx="80" cy="118" r="30"/>
-  <g class="ic" transform="translate(80 118) scale(0.75)"><circle cx="-7" cy="-8" r="7"/><circle cx="10" cy="-6" r="5"/><path d="M-20 18 C-20 6 6 6 6 18 M8 6 C14 5 20 9 20 16"/></g>
-  <text class="lbl" x="128" y="115" style="text-anchor:start">agents/</text>
-  <text class="sub" x="128" y="134" style="text-anchor:start">cycle roles</text>
-  <circle class="node" cx="80" cy="194" r="30"/>
-  <g class="ic" transform="translate(80 194) scale(0.75)"><path d="M0 -12 C-6 -18 -14 -18 -20 -16 V16 C-14 14 -6 14 0 20 C6 14 14 14 20 16 V-16 C14 -18 6 -18 0 -12 Z M0 -12 V20"/></g>
-  <text class="lbl" x="128" y="191" style="text-anchor:start">skills/</text>
-  <text class="sub" x="128" y="210" style="text-anchor:start">techniques</text>
-  <circle class="node" cx="80" cy="270" r="30"/>
-  <g class="ic" transform="translate(80 270) scale(0.75)"><path d="M0 -24 L20 -16 V0 C20 14 10 22 0 26 C-10 22 -20 14 -20 0 V-16 Z"/><path d="M-9 0 L-2 7 L10 -7"/></g>
-  <text class="lbl" x="128" y="267" style="text-anchor:start">hooks/</text>
-  <text class="sub" x="128" y="286" style="text-anchor:start">guard, “done” gate</text>
-  <circle class="node" cx="80" cy="346" r="30"/>
-  <g class="ic" transform="translate(80 346) scale(0.75)"><path d="M-14 -18 V18 M0 -18 V18 M14 -18 V18"/><circle cx="-14" cy="6" r="5"/><circle cx="0" cy="-8" r="5"/><circle cx="14" cy="10" r="5"/></g>
-  <text class="lbl" x="128" y="343" style="text-anchor:start">presets/</text>
-  <text class="sub" x="128" y="362" style="text-anchor:start">gate, CI, templates</text>
-  <circle class="node" cx="596" cy="156" r="30"/>
-  <g class="ic" transform="translate(596 156) scale(0.75)"><circle r="7"/><path d="M0 -20 V-14 M0 14 V20 M-20 0 H-14 M14 0 H20 M-14 -14 L-10 -10 M10 10 L14 14 M14 -14 L10 -10 M-10 10 L-14 14"/></g>
-  <text class="lbl" x="644" y="153" style="text-anchor:start">.retainer/config.toml</text>
-  <text class="sub" x="644" y="172" style="text-anchor:start">what to protect, the gate · read by hooks</text>
-  <circle class="node" cx="596" cy="276" r="30"/>
-  <g class="ic" transform="translate(596 276) scale(0.75)"><path d="M-13 -20 H6 L14 -12 V20 H-13 Z M6 -20 V-12 H14 M-6 -2 H7 M-6 6 H7 M-6 13 H2"/></g>
-  <text class="lbl" x="644" y="273" style="text-anchor:start">.retainer/PROJECT.md</text>
-  <text class="sub" x="644" y="292" style="text-anchor:start">architecture, pitfalls · read by agents</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 516" width="1200" height="516" role="img" aria-label="One engine for every project: the plugin carries agents, skills, hooks and presets, the same everywhere; each project adds its own .retainer/config.toml and .retainer/PROJECT.md.">
+<style>.flow{animation:flow 1.2s linear infinite}@keyframes flow{to{stroke-dashoffset:-20}}@media (prefers-reduced-motion: reduce){*{animation:none !important}}</style>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#fff4e6"/><stop offset="1" stop-color="#ffe0ec"/></linearGradient>
+<linearGradient id="sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd84d"/><stop offset="1" stop-color="#ff5fa2"/></linearGradient>
+<linearGradient id="sea" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#22b8b4"/><stop offset="1" stop-color="#6b2fbf"/></linearGradient>
+<clipPath id="frame"><rect width="1200" height="516" rx="26"/></clipPath>
+<clipPath id="disc"><circle cx="1120" cy="40" r="150"/></clipPath>
+</defs>
+<g clip-path="url(#frame)">
+<rect width="1200" height="516" fill="url(#bg)"/>
+<g clip-path="url(#disc)"><circle cx="1120" cy="40" r="150" fill="url(#sun)" opacity="0.55"/><rect x="960" y="150" width="320" height="8" fill="#ffe0ec"/><rect x="960" y="128" width="320" height="7" fill="#ffe0ec"/><rect x="960" y="106" width="320" height="6" fill="#ffe0ec"/><rect x="960" y="84" width="320" height="5" fill="#ffe0ec"/><rect x="960" y="62" width="320" height="4" fill="#ffe0ec"/></g>
+<rect y="504" width="1200" height="12" fill="url(#sea)"/>
+<rect x="60" y="49" width="154" height="30" rx="4" fill="#1d0b3a"/><text x="137.0" y="70" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="16" font-weight="400" fill="#ff7ab6" text-anchor="middle" letter-spacing="2.5">HOW IT WORKS</text>
+<g transform="skewX(-9)"><text x="81" y="130" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="48" letter-spacing="1" text-anchor="start" fill="#ff3d8b" transform="translate(4 4)">ONE ENGINE. EVERY PROJECT.</text><text x="81" y="130" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="48" letter-spacing="1" text-anchor="start" fill="#1d0b3a">ONE ENGINE. EVERY PROJECT.</text></g>
+<rect x="54" y="182" width="470" height="300" rx="16" fill="#1d0b3a"/><rect x="48" y="176" width="470" height="300" rx="16" fill="#1d0b3a" stroke="#1d0b3a" stroke-width="3"/>
+<text x="76" y="222" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="30" font-weight="400" fill="#ffffff" text-anchor="start" letter-spacing="1.5">THE PLUGIN</text>
+<text x="76" y="248" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#cbb9e0" text-anchor="start" >the same everywhere</text>
+<rect x="80.0" y="288.0" width="50" height="50" rx="12.0" fill="#1d0b3a"/><rect x="77.0" y="285.0" width="50" height="50" rx="12.0" fill="#ffffff" stroke="#1d0b3a" stroke-width="3"/><path transform="translate(102 310) scale(0.9615384615384616)" d="M5.0 -1.5 A6.5 6.5 0 1 1 -8.0 -1.5 A6.5 6.5 0 1 1 5.0 -1.5 Z M3.2 3.2 L8.5 8.5" fill="none" stroke="#ff3d8b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="140" y="318" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="22" font-weight="400" fill="#ffffff" text-anchor="start" letter-spacing="1.2">AGENTS</text>
+<rect x="294.0" y="288.0" width="50" height="50" rx="12.0" fill="#1d0b3a"/><rect x="291.0" y="285.0" width="50" height="50" rx="12.0" fill="#ffffff" stroke="#1d0b3a" stroke-width="3"/><path transform="translate(316 310) scale(0.9615384615384616)" d="M-7.5 -9 H7.5 A1.5 1.5 0 0 1 9 -7.5 V7.5 A1.5 1.5 0 0 1 7.5 9 H-7.5 A1.5 1.5 0 0 1 -9 7.5 V-7.5 A1.5 1.5 0 0 1 -7.5 -9 Z M-5.5 -3.5 L-4 -2 L-1.5 -4.8 M1.5 -3.5 H5.5 M-5.5 3.5 L-4 5 L-1.5 2.2 M1.5 3.5 H5.5" fill="none" stroke="#0fa3a6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="354" y="318" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="22" font-weight="400" fill="#ffffff" text-anchor="start" letter-spacing="1.2">SKILLS</text>
+<rect x="80.0" y="372.0" width="50" height="50" rx="12.0" fill="#1d0b3a"/><rect x="77.0" y="369.0" width="50" height="50" rx="12.0" fill="#ffffff" stroke="#1d0b3a" stroke-width="3"/><path transform="translate(102 394) scale(0.9615384615384616)" d="M0 -10 L8 -7 V-1 C8 4.5 4.5 8 0 10 C-4.5 8 -8 4.5 -8 -1 V-7 Z M-3.5 -0.5 L-1 2 L4 -3" fill="none" stroke="#22b35a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="140" y="402" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="22" font-weight="400" fill="#ffffff" text-anchor="start" letter-spacing="1.2">HOOKS</text>
+<rect x="294.0" y="372.0" width="50" height="50" rx="12.0" fill="#1d0b3a"/><rect x="291.0" y="369.0" width="50" height="50" rx="12.0" fill="#ffffff" stroke="#1d0b3a" stroke-width="3"/><path transform="translate(316 394) scale(0.9615384615384616)" d="M-7 -9.5 H3 L7.5 -5 V9.5 H-7 Z M3 -9.5 V-5 H7.5 M-3.5 0 H4 M-3.5 4.5 H4" fill="none" stroke="#ff8a3d" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="354" y="402" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="22" font-weight="400" fill="#ffffff" text-anchor="start" letter-spacing="1.2">PRESETS</text>
+<path class="flow" d="M524 326 C600 326 600 232 650 232" fill="none" stroke="#ff3d8b" stroke-width="3" stroke-dasharray="8 6" stroke-linecap="round"/>
+<rect x="661" y="201" width="496" height="74" rx="14" fill="#1d0b3a"/><rect x="656" y="196" width="496" height="74" rx="14" fill="#ffffff" stroke="#1d0b3a" stroke-width="3"/>
+<text x="680" y="242" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="24" font-weight="400" fill="#1d0b3a" text-anchor="start" letter-spacing="1.2">shop</text>
+<text x="800" y="228" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#6b2fbf" text-anchor="start" xml:space="preserve" >.retainer/config.toml</text>
+<text x="800" y="250" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#6b2fbf" text-anchor="start" xml:space="preserve" >.retainer/PROJECT.md</text>
+<text x="1000" y="228" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#6b5a72" text-anchor="start" >its checks</text>
+<text x="1000" y="250" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#6b5a72" text-anchor="start" >its pitfalls</text>
+<path class="flow" d="M524 326 C600 326 600 328 650 328" fill="none" stroke="#ff3d8b" stroke-width="3" stroke-dasharray="8 6" stroke-linecap="round"/>
+<rect x="661" y="297" width="496" height="74" rx="14" fill="#1d0b3a"/><rect x="656" y="292" width="496" height="74" rx="14" fill="#ffffff" stroke="#1d0b3a" stroke-width="3"/>
+<text x="680" y="338" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="24" font-weight="400" fill="#1d0b3a" text-anchor="start" letter-spacing="1.2">billing</text>
+<text x="800" y="324" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#6b2fbf" text-anchor="start" xml:space="preserve" >.retainer/config.toml</text>
+<text x="800" y="346" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#6b2fbf" text-anchor="start" xml:space="preserve" >.retainer/PROJECT.md</text>
+<text x="1000" y="324" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#6b5a72" text-anchor="start" >its checks</text>
+<text x="1000" y="346" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#6b5a72" text-anchor="start" >its pitfalls</text>
+<path class="flow" d="M524 326 C600 326 600 424 650 424" fill="none" stroke="#ff3d8b" stroke-width="3" stroke-dasharray="8 6" stroke-linecap="round"/>
+<rect x="661" y="393" width="496" height="74" rx="14" fill="#1d0b3a"/><rect x="656" y="388" width="496" height="74" rx="14" fill="#ffffff" stroke="#1d0b3a" stroke-width="3"/>
+<text x="680" y="434" font-family="Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif" font-size="24" font-weight="400" fill="#1d0b3a" text-anchor="start" letter-spacing="1.2">landing</text>
+<text x="800" y="420" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#6b2fbf" text-anchor="start" xml:space="preserve" >.retainer/config.toml</text>
+<text x="800" y="442" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#6b2fbf" text-anchor="start" xml:space="preserve" >.retainer/PROJECT.md</text>
+<text x="1000" y="420" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#6b5a72" text-anchor="start" >its checks</text>
+<text x="1000" y="442" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#6b5a72" text-anchor="start" >its pitfalls</text>
+</g></svg>

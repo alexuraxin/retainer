@@ -3,30 +3,35 @@
 > A Russian version lives in the engine repository as `docs/HOW-IT-WORKS.ru.md`; it does not ship
 > with the plugin.
 
-An AI agent under pressure writes code with no task, weakens the check in its way and says "done"
-without running anything. A rule in the prompt does not stop it. Retainer moves the rules into hooks,
-a gate and the tracker, which the agent does not control, and keeps them in one plugin for every project.
+An AI agent under pressure writes code with no task, weakens the check and says "done" without running anything; a rule
+in the prompt does not stop it. Retainer moves the rules into hooks, a gate and the tracker, which the agent does
+not control, and keeps them in one plugin for every project.
 
-<p align="center">
-  <img src="assets/diagrams/layout.svg" width="960" alt="The engine is one plugin for all projects: agents, skills, hooks and presets; each project adds its own .retainer/config.toml and .retainer/PROJECT.md">
-</p>
+<img src="assets/diagrams/layout.svg" width="100%" alt="The engine is one plugin for all projects: agents, skills, hooks and presets; each project adds its own .retainer/config.toml and .retainer/PROJECT.md">
 
 ## The task cycle
 
-<p align="center">
-  <img src="assets/diagrams/cycle.svg" width="960" alt="The task cycle: issue, plan, plan check, code with tests, gate, review, PR, merge check, merge; a contradiction returns to the plan, a red gate or a review finding returns to the code">
-</p>
+<img src="assets/diagrams/cycle.svg" width="100%" alt="The task cycle: issue, plan, plan check, code with tests, gate, review, PR, merge check, merge; a contradiction returns to the plan, a red gate or a review finding returns to the code">
 
 A commit without `#N` is rejected. Role agents check the plan, the diff and the result: five of them in
 [agent-roles.md](agent-roles.md), 17 skills in [SKILLS.md](SKILLS.md).
 
 ## The guard
 
+<img src="assets/diagrams/guard.svg" width="100%" alt="The guard blocks a destructive command before it runs, and the agent takes a safe way">
+
 A `PreToolUse` hook (`hooks/guard_discipline.py`) that judges **only `Bash`** and blocks destructive
 acts, secret egress, new dependencies and writes to its own wiring. File edits are held by the harness
 `deny` rules. Details: [guard.md](guard.md).
 
-## Hooks that feed the agent
+## Hints
+
+<img src="assets/diagrams/hints.svg" width="100%" alt="Hints at the moment of a call: the code graph instead of a grep, the skill for the kind of file, a note from memory, the next step of the task">
+
+Hooks name the right move at the call: the skill for this kind of work, the code graph instead of a grep, a
+note from the project's memory, the price of a heavy step, the next step of the task.
+
+<details><summary>Every hook, and when a turn may stop</summary>
 
 | Hook | Does |
 |---|---|
@@ -46,7 +51,16 @@ With questions off, a turn may stop only on a named ground, `handoff: <code> —
 With questions on, a turn that hands a decision to the owner in prose, without the `AskUserQuestion` tool, is stopped once with a reminder to ask through the tool.
 A turn that ends on a wait for CI, a merge or a subagent, with nothing live in the session to wake it, is stopped once and pointed to `bin/retainer-wait.sh`.
 
+</details>
+
 ## The gate
+
+<img src="assets/diagrams/done-gate.svg" width="100%" alt="The done gate: the agent says done, the gate runs the tests for the changed files and refuses on red; after the fix the tests pass and the turn ends">
+
+`bash scripts/gate.sh` runs every check: a fast subset on commit, all of it on push and in CI. A turn that
+claims "done" runs the tests for the files it changed (`hooks/stop_gate.py`); red refuses the turn.
+
+<details><summary>Steps, the light path, the code graph</summary>
 
 `bash scripts/gate.sh` runs every check: a fast subset on commit, all of it on push and in CI. With `[ci] same_host = true` a branch push leaves the test steps to CI on the pull request.
 On a diff with no logic (`bin/retainer-cycle-path.sh` answers `light`) the test steps do not run;
@@ -55,8 +69,16 @@ Steps: guard probe · `ruff` · `flake8` · `mypy --strict` · `codespell` · `i
 coverage. The engine's own steps come from `bin/retainer-gate-steps.sh`.
 
 The code graph is not part of the gate. `bin/retainer-graph.sh explain "<name>"` (or `path "<A>" "<B>"`) answers from a graph kept in the engine's state home, outside the project tree, one per working tree so a stand and the live checkout never rebuild each other's, and rebuilds it first when the code changed; closing a task refreshes it.
+</details>
 
-## Task commands
+## The tracker
+
+<img src="assets/diagrams/tracker.svg" width="100%" alt="Every change leaves a trail: an issue with labels, a branch, commits with the task number, a pull request with review and gate, the merge that closes the issue">
+
+Each step of a task is a command, and its state lives in the tracker, not in the agent's memory. Needs Gitea or GitLab. Without a
+tracker the rest works and issues and merges are done by hand.
+
+<details><summary>Task commands</summary>
 
 | Command | Does |
 |---|---|
@@ -67,13 +89,18 @@ The code graph is not part of the gate. `bin/retainer-graph.sh explain "<name>"`
 | `bin/retainer-merge-ready.sh` | merge lock: checks green, review on this head; published as status `retainer/merge-lock` |
 | `bin/retainer-task-close.sh` | result comment, labels cleared |
 | `bin/retainer-wait.sh` | waits on CI for a commit or on a pull request and always ends: done, red or deadline |
-
-Needs Gitea or GitLab. Without a tracker the rest works and issues and merges are done by hand.
+</details>
 
 ## Autonomy
 
+<img src="assets/diagrams/autonomy.svg" width="100%" alt="Four autonomy levels, from manual to marathon: fewer questions, the same checks">
+
+Four levels decide which steps ask you; set them on `/retainer:settings`. Autonomy removes questions, not checks.
+
+<details><summary>Steps by level, tools, models</summary>
+
 `bin/retainer-flow-policy.sh` gives each step `auto`, `ask` or `off`; `bin/retainer-tool-policy.sh` does the
-same for heavy tools. Set on `/retainer:settings`. `bin/retainer-role-model.sh` names the model each role agent
+same for heavy tools. `bin/retainer-role-model.sh` names the model each role agent
 runs on (unset: the session's), passed by the task-cycle skill at the role call, not by a hook.
 
 | Step | manual | assisted | auto | marathon |
@@ -86,12 +113,13 @@ runs on (unset: the session's), passed by the task-cycle skill at the role call,
 | `cleanup` | auto | auto | auto | auto |
 | `ask_owner` | auto | auto | auto | **off** |
 | `confirm_intake` | auto | auto | auto | auto |
-
-Autonomy removes questions, not checks.
+</details>
 
 ## Rigor regulators
 
-Optional checks per project, in `[rigor]`:
+Optional checks per project, in `[rigor]`. Turning one off needs a line with a reason in `docs/tooling.md`.
+
+<details><summary>All 23 checks</summary>
 
 - `doc_links` — paths in agent docs exist
 - `doc_claims` — a marked claim is confirmed by running it
@@ -116,10 +144,14 @@ Optional checks per project, in `[rigor]`:
 - `hooks_check` — git hooks are in place
 - `django_extras` — extra Django checks
 - `js_gate` — the frontend gate
-
-Turning one off needs a line with a reason in `docs/tooling.md`.
+</details>
 
 ## The engine itself
+
+The engine's own tests, a mutation probe that breaks one construct at a time, a stand for protected edits, and a
+release with a leak scan before publishing.
+
+<details><summary>Engine tools</summary>
 
 | Tool | Does |
 |---|---|
@@ -132,6 +164,7 @@ Turning one off needs a line with a reason in `docs/tooling.md`.
 | `bin/retainer-publish.sh` | publishes the public copy after a leak scan (`bin/retainer_export_scan.py`) |
 
 Optional `launchd` services (keeper, digest, conveyor) have templates in `presets/launchd/`.
+</details>
 
 ## Boundaries
 
