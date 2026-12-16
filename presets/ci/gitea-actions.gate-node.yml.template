@@ -1,0 +1,72 @@
+# CI of a TypeScript project on Node.js: the same gate on an environment built FROM SCRATCH. This is a
+# GUARANTEE (unlike the pre-push hook, which can be bypassed with --no-verify).
+# The scaffold puts it at <project>/.gitea/workflows/gate.yml and substitutes the runner. ⛔ Under the guard.
+#
+# Checkout is MANUAL (git + workflow token), with no JS actions: a host-executor runner may lack node in
+# the daemon's own PATH, and a JS action kills the job on its first line. There must be no `uses:` here.
+#
+# RUNNER REQUIREMENTS: Node.js >= 22.18 with npm on the runner's machine, and the kit engine ($HOME/retainer
+# or RETAINER_HOME) — the gate takes the run frame and the engine steps from there and does not start without it.
+# Each step adds the usual install directories to PATH: a launchd runner starts with a PATH that has no node.
+
+name: gate
+# `push` — the integration branch only: on a working branch the PR context runs the same `github.sha`.
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+jobs:
+  gate:
+    runs-on: __RUNNER__          # the scaffold substitutes $RETAINER_RUNNER (default self-hosted)
+    steps:
+      - name: checkout (manual — no node)
+        run: |
+          git init -q .
+          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git" \
+            || git remote set-url origin "${{ github.server_url }}/${{ github.repository }}.git"
+          git -c http.extraHeader="Authorization: token ${{ github.token }}" \
+            fetch -q --depth 1 origin "${{ github.sha }}"
+          git checkout -q -f "${{ github.sha }}"
+          # -x: without it node_modules/ and coverage output survive the checkout, and the tree is no
+          # longer "from scratch".
+          git clean -xfdq
+
+      - name: node and npm on the runner
+        run: |
+          PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+          for tool in node npm; do
+            command -v "$tool" >/dev/null 2>&1 \
+              || { echo "✗ $tool is not on the runner — install Node.js >= 22.18 on the runner's machine"; exit 1; }
+          done
+          node --version
+
+      # `npm ci` installs exactly what package-lock.json names and fails when package.json disagrees
+      # with it: the lock is the dependency list the gate judges.
+      - name: install the locked tree
+        run: |
+          PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+          npm ci
+
+      - name: full gate
+        run: |
+          PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+          bash scripts/gate.sh
+
+  # PR watchdog: the gate result → label gate-passed/gate-failed on the linked PR.
+  # "Acceptance = GREEN gate", not "my part is done" (a signal for external agents/reviewer). The token needs issue access.
+  pr-watchdog:
+    needs: gate
+    if: always() && github.event_name == 'pull_request'
+    runs-on: __RUNNER__
+    steps:
+      - name: label PR by gate result
+        env:
+          TOKEN: ${{ secrets.GITEA_TOKEN || github.token }}
+          API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          RESULT: ${{ needs.gate.result }}
+        run: |
+          label=$([ "$RESULT" = "success" ] && echo gate-passed || echo gate-failed)
+          curl -sS -X POST -H "Authorization: token $TOKEN" -H "Content-Type: application/json" \
+            -d "{\"labels\":[\"$label\"]}" "$API/issues/$PR/labels" && echo "PR #$PR → $label"

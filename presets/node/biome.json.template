@@ -1,0 +1,64 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "includes": [
+      "**/*.ts",
+      "**/*.mts",
+      "**/*.cts",
+      "**/*.js",
+      "**/*.mjs",
+      "**/*.cjs",
+      "**/*.json"
+    ]
+  },
+  "formatter": {
+    "enabled": true,
+    "useEditorconfig": true
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "none",
+      "correctness": {
+        "preset": "none",
+        "noUnusedFunctionParameters": "error",
+        "noUnusedVariables": "error",
+        "noUnusedImports": "error",
+        "noConstantCondition": "error",
+        "noSelfAssign": "error",
+        "noSwitchDeclarations": "error",
+        "useValidTypeof": "error",
+        "noUndeclaredVariables": "error",
+        "noUnreachable": "error",
+        "noConstAssign": "error",
+        "noInvalidUseBeforeDeclaration": "error",
+        "useIsNan": "error"
+      },
+      "suspicious": {
+        "preset": "none",
+        "noShadow": "error",
+        "noDoubleEquals": "error",
+        "noDuplicateCase": "error",
+        "noDuplicateObjectKeys": "error",
+        "noDuplicateParameters": "error",
+        "noFunctionAssign": "error",
+        "noGlobalAssign": "error",
+        "noAssignInExpressions": "error",
+        "noCompareNegZero": "error",
+        "useDefaultSwitchClauseLast": "error"
+      },
+      "security": "on",
+      "complexity": {
+        "preset": "none",
+        "noUselessCatch": "error",
+        "noUselessTernary": "error",
+        "noUselessLoneBlockStatements": "error"
+      }
+    }
+  }
+}

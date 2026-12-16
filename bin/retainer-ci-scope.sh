@@ -3,7 +3,8 @@
 #
 #   retainer-ci-scope.sh <event> <branch> [changed-files…]
 # Prints one test file per line. exit 0 — list printed · 2 — usage · 3 — run NO suite: the push carries
-# a tree its pull request already tested (see SKIP below); nothing is printed.
+# a tree its pull request already tested (see SKIP below); nothing is printed · 4 — run NO suite: the
+# pull request's diff carries no logic (see LIGHT below); nothing is printed, the reason goes to stderr.
 #
 # Selection by changes already exists in the engine — `hooks/stop_gate.py`, at turn end. It cannot
 # be reused in CI as is: it is deliberately coarse and by construction cannot see cross-cutting
@@ -12,8 +13,7 @@
 #
 # TIERS:
 #   pull_request_ci — the pull request in CI: the FULL suite, the one full run a change pays for --
-#                     unless its diff is LIGHT (see LIGHT below): then the local tier's selection plus
-#                     every test that names a changed path.
+#                     unless its diff is LIGHT (see LIGHT below): then no suite at all (exit 4).
 #   pull_request    — the local tier (`bin/retainer-suite.sh` run with no arguments): selected by
 #                     changes PLUS the cross-cutting minimum. The engine's branch pre-push runs no tests.
 #   push to main    — no suite when the merge provably carries its pull request's tested tree
@@ -94,29 +94,27 @@ case "$EVENT:$REF" in
 esac
 
 # LIGHT — a pull request whose diff carries no logic: documents, styles, pictures, translations, or
-# templates whose changed lines hold no tag, expression or script, within `light_max_lines`. The
-# answer is the classifier's (`bin/retainer-cycle-path.sh --diff`, the one the projects' gate frame
-# reads), asked against the base the workflow fetched (`CI_BASE`). Only `light` narrows: `full`, a
-# refusal on an empty base, a classifier that fails or is absent -- the full suite. An untracked file
-# in the CI tree counts as changed, and its type decides like any other.
+# templates whose changed lines hold no tag, expression or script. The answer is the
+# classifier's (`bin/retainer-cycle-path.sh --diff`, the one the projects' gate frame reads), asked
+# against the base the workflow fetched (`CI_BASE`). `light` runs NO suite (exit 4): the owner's
+# decision, with its row in the debt journal (`docs/tooling.md`) -- the document gates and linters
+# are suite files too, and they do not run either. `full`, a refusal on an empty base, a classifier
+# that fails or is absent -- the full suite. An untracked file in the CI tree counts as changed, and
+# its type decides like any other.
 #
-# Narrowed, not stripped: the per-file rules below keep the journals' and the settings page's own
-# gates, and a light diff adds every test whose text names a changed path -- a skill's SKILL.md
-# reaches the test that reads it. `light_max_lines` is read from the global config of the runner's
-# host, so the composition depends on that machine's file.
-#
-# A push to main after a light merge keeps the SKIP rule: that tree met this composition, not the
-# full suite -- the owner's decision, with its row in the debt journal (`docs/tooling.md`).
-LIGHT=""
+# A push to main after a light merge keeps the SKIP rule: that tree met no suite, and neither does
+# the push.
 case "$EVENT:$REF" in
   pull_request:*) ;;
   push:*)
     merge_carries_tested_tree && exit 3
     all_tests; exit 0 ;;
   pull_request_ci:*)
-    LIGHT="$(bash bin/retainer-cycle-path.sh --diff . --base "${CI_BASE:-}" 2>/dev/null)"
-    [ "${LIGHT%%$'\n'*}" = light ] || { all_tests; exit 0; }
-    LIGHT="${LIGHT#*why: }" ;;
+    light="$(bash bin/retainer-cycle-path.sh --diff . --base "${CI_BASE:-}" 2>/dev/null)"
+    [ "${light%%$'\n'*}" = light ] || { all_tests; exit 0; }
+    # Out loud: the log must say why this pull request ran no suite.
+    echo "▶ light diff (${light#*why: }): no suite" >&2
+    exit 4 ;;
   # Anything unrecognised: the full suite.
   *) all_tests; exit 0 ;;
 esac
@@ -132,9 +130,6 @@ add() {
 }
 
 for changed in "$@"; do
-  if [ -n "$LIGHT" ]; then
-    while IFS= read -r reader; do add "$reader"; done < <(grep -lF -- "$changed" tests/test_*.sh 2>/dev/null)
-  fi
   case "$changed" in
     # Journals: each one's entry form has its own gate, and the generic document rule below would drop
     # them with the rest. Selection, not cross-cutting minimum: the minimum runs on every PR, while these
@@ -147,7 +142,7 @@ for changed in "$@"; do
     # re-wording of either selects nothing and the assertion sleeps until a full pass.
     README.md|ONBOARDING.md)   add "tests/test_preset_examples.sh"; continue ;;
     # The cycle skill is read by the stop gate's corpus through a directory variable, so its text
-    # never carries the file's path and the readers-by-path rule of a light diff cannot see it.
+    # never carries the file's path, and the document rule below would drop it with the rest.
     skills/task-cycle/*) add "tests/test_stop_gate.sh"; continue ;;
     # A document pulls no code tests of its own — the document gates of the cross-cutting minimum cover it.
     *.md) continue ;;
@@ -220,9 +215,6 @@ for changed in "$@"; do
     hooks/project_context.py|hooks/project_doc.py)
       add "tests/test_project_context.sh"; add "tests/test_session_context.sh"
       add "tests/test_write_advice.sh"; add "tests/test_hot_context.sh"; continue ;;
-    # The search-hint branch of the write advisor: its cases live in the advisor's corpus.
-    hooks/search_advice.py)
-      add "tests/test_write_advice.sh"; continue ;;
     # The hint library: its own corpus, plus the two hooks that load it -- the price hook folds its
     # answer through it, the recall reads notes with it.
     hooks/memory_hint.py)
@@ -260,9 +252,3 @@ done
 for path in $(all_tests); do
   case " $selected " in *" $path "*) printf '%s\n' "$path" ;; esac
 done
-if [ -n "$LIGHT" ]; then
-  # Out loud: the log must say why this pull request did not run the full suite.
-  # shellcheck disable=SC2086  # the selection is a space-separated list of paths
-  set -- $selected
-  echo "▶ light diff ($LIGHT): $# of $(all_tests | wc -l | tr -d ' ') tests" >&2
-fi

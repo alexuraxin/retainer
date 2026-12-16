@@ -81,7 +81,9 @@ import subprocess
 import sys
 
 BASE = os.environ["BASE"]
-SUFFIXES = (".py", ".sh")
+# The comment lead of each judged suffix: the marker is a comment line in its own file's syntax.
+LEADS = {".py": "#", ".sh": "#", ".ts": "//"}
+SUFFIXES = tuple(LEADS)
 # Path segments that do not count as a component: own-but-not-a-component, generated and foreign.
 # The list is closed: a project that needs a segment of its own turns the step off wholesale with the rigor regulator —
 # it has no extension point, and that is a decision, not an omission.
@@ -95,22 +97,27 @@ SKIP = frozenset((
 #
 # The whitespace classes between the words of the form are HORIZONTAL: a plain `\s` matches a newline, i.e.
 # it glues the marker to the next line of the file. There are three positions where this is distinguishable — after `complexity:`,
-# after `step` and after the digit; indentation before the hash carries no contract, the line-start
+# after `step` and after the digit; indentation before the comment lead carries no contract, the line-start
 # anchor holds it.
 #
-# The line must start with a hash: the marker is a comment. Quoted text on one line is cut off by this. A line with a hash INSIDE
-# a multi-line literal or heredoc the discriminator cannot cut off and does not try to — that would cost
-# parsing the syntax of two languages.
+# The line must start with the comment lead of its file (`#`, or `//` in .ts): the marker is a comment.
+# Quoted text on one line is cut off by this. A line with the lead INSIDE a multi-line literal or heredoc
+# the discriminator cannot cut off and does not try to — that would cost parsing the syntax of each language.
 #
 # No capture groups: nobody reads the step value and the rationale, the presence of the form is checked.
-MARK = re.compile(
-    r"^[ \t]*#.*complexity:[ \t]*keep,[ \t]*step[ \t]*[1-7][ \t]*(?:—|–|-)[ \t]*\S",
-    re.M,
-)
+MARK = {
+    suffix: re.compile(
+        r"^[ \t]*" + re.escape(lead)
+        + r".*complexity:[ \t]*keep,[ \t]*step[ \t]*[1-7][ \t]*(?:—|–|-)[ \t]*\S",
+        re.M,
+    )
+    for suffix, lead in LEADS.items()
+}
 HOWTO = (
     "  The trace is a COMMENT line in the file itself, next to the header (in .py also a hash,\n"
-    "  not a docstring):\n"
+    "  not a docstring; in .ts `//` instead of the hash):\n"
     "      # complexity: keep, step <1-7> — <what breaks if the component is absent>\n"
+    "      // complexity: keep, step <1-7> — <what breaks if the component is absent>   (.ts)\n"
     "  The step is from the implementation-choice ladder of the complexity-budget skill: 1 not needed at all ·\n"
     "  2 already in the codebase · 3 stdlib does it · 4 native platform feature · 5 installed\n"
     "  dependency · 6 one line · 7 the minimum that works.\n"
@@ -231,7 +238,9 @@ if unread:
         sys.stdout.write("    %s\n" % rel)
     sys.exit(2)
 
-missing = [rel for rel, body in targets if not MARK.search(body)]
+# A target ends in one of the suffixes, each with a single dot: the last dot starts it, a bare
+# `.sh` name included, which `splitext` reads as a stem.
+missing = [rel for rel, body in targets if not MARK[rel[rel.rindex("."):]].search(body)]
 howto = []
 if not targets:
     verdict, status = ["▶ complexity decision trace: no new components against %s — nothing to check" % BASE], 3

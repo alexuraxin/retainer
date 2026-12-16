@@ -60,15 +60,14 @@ skill triggers the four codes do not cover ([[complexity-budget]], [[diagnosing]
 **Light path — the machine picks it, not you.** A change without logic does not pay for the full
 cycle. Ask `${CLAUDE_PLUGIN_ROOT}/bin/retainer-cycle-path.sh` once the task is taken: it answers
 `light` only when the files the task declares AND the diff are documents, styles, pictures,
-translations or templates whose changed lines carry no tag, expression or script, within
-`light_max_lines` changed lines. On `light`: the plan stays in the issue body with no plan-checker
-run (step 2), no code-reviewer round (steps 6 and 7; the `review-sha` record is a self-check), no
-doc-updater unless a working document really changed (step 8), and the gate does not run its test
-steps. What stays: the issue, the gate's linters, merge-checker, the merge lock, and a rendered
-preview (a screenshot) for the owner's acceptance. `retainer-tool-policy.sh` already answers `off`
-for the two roles on this path, the marathon included. Logic in the diff, or more lines than the
-threshold, turns the answer to `full` on the next ask — the task moves to the full cycle from the step
-it is on, starting with the plan check it skipped. A skip "because the diff looks small" with no
+translations or templates whose changed lines carry no tag, expression or script.
+On `light`: the plan stays in the issue body with no plan-checker run (step 2), no code-reviewer
+round (steps 6 and 7; the `review-sha` record is a self-check), no doc-updater unless a working
+document really changed (step 8), and the gate does not run its test steps. What stays: the issue,
+the gate's linters, merge-checker, the merge lock, and a rendered preview (a screenshot) for the
+owner's acceptance. `retainer-tool-policy.sh` already answers `off` for the two roles on this path,
+the marathon included. Logic in the diff turns the answer to `full` on the next ask — the task moves
+to the full cycle from the step it is on, starting with the plan check it skipped. A skip "because the diff looks small" with no
 `light` answer is a bypass.
 
 0. **Issue-first** — no code without an issue in the tracker. Every task = an issue (an epic

@@ -106,7 +106,7 @@ except ImportError:
     sys.exit(2)
 
 # Mutable extensions. Tests are excluded: mutating a test checks the test of the test, not the strength of a check.
-SUFFIXES = (".py", ".sh")
+SUFFIXES = (".py", ".sh", ".ts")
 SKIP_DIRS = ("tests/", "presets/")
 
 # Semantic operators: one edit = one mutation. The regex looks for the FIRST occurrence in a line — the goal is not to
@@ -122,6 +122,13 @@ OPERATORS = (
     ("connective &&→||", re.compile(r"\s&&\s"), " || "),
     ("negation not removed", re.compile(r"\bnot\s+"), ""),
 )
+# TypeScript reads `x !!= y` as `x! != y`, the same comparison as `x !== y`: the shared `==→!=` would
+# make an unkillable mutant of every `!==` line. In `.ts` it skips a `==` right after `!`; `!=→==`
+# still turns `!==` into `===`.
+TS_OPERATORS = tuple(
+    (name, re.compile(r"(?<!!)=="), repl) if name == "comparison ==→!=" else (name, pattern, repl)
+    for name, pattern, repl in OPERATORS
+)
 NUMBER = re.compile(r"(?<![\w.])(\d+)(?![\w.])")
 # A file descriptor number is not a number: `2>/dev/null` → `3>/dev/null` stops silencing
 # stderr, but the command works the same, and there is nothing to kill such a mutant with — a "noise silenced" test guards
@@ -136,8 +143,12 @@ DESCRIPTOR = re.compile(r"(?:\d+(?=[<>])|(?<=[<>]&)\d+)")
 POISON = {
     ".py": 'raise SystemExit("mutate-poison")',
     ".sh": '{ echo mutate-poison >&2; exit 97; }',
+    ".ts": 'throw new Error("mutate-poison");',
 }
 COMMENTS = re.compile(r"^\s*(#|\"\"\"|'''|$)")
+# A `.ts` line comment. Block comments are judged per file by `ts_block_comments`: a line inside
+# `/* … */` need not start with anything. `#` opens a private field there, not a comment.
+TS_COMMENTS = re.compile(r"^\s*//")
 # Nodes whose first body statement may be a docstring. A string literal ANYWHERE else is
 # potentially a value, and mutating it is meaningful: we cut off exactly the docstring by definition.
 DOCSTRING_OWNERS = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
@@ -191,7 +202,7 @@ def run(cmd, cwd=None):
 
 def changed_lines():
     """{file: {line number: text}} from the added lines of the diff against the base."""
-    out = run(["git", "diff", "--unified=0", BASE, "--", "*.py", "*.sh"])
+    out = run(["git", "diff", "--unified=0", BASE, "--", "*.py", "*.sh", "*.ts"])
     if out.returncode != 0:
         print("✗ git diff against %s failed — nothing to mutate" % BASE)
         sys.exit(2)
@@ -212,7 +223,7 @@ def changed_lines():
     # A new file not yet added to the index is not visible in `git diff` at all. For the task it is the same
     # edit, and without it the probe on a fresh tool would say "nothing to mutate" — green for the
     # wrong reason. Ignored files are excluded by --exclude-standard.
-    fresh = run(["git", "ls-files", "--others", "--exclude-standard", "*.py", "*.sh"])
+    fresh = run(["git", "ls-files", "--others", "--exclude-standard", "*.py", "*.sh", "*.ts"])
     for rel in fresh.stdout.splitlines():
         rel = rel.strip()
         if not rel or rel in files:
@@ -228,7 +239,7 @@ def changed_lines():
 def mutants_for(text, suffix):
     """List of (description, new line) for one line. Empty — the line is unmutable."""
     found = []
-    for name, pattern, repl in OPERATORS:
+    for name, pattern, repl in (TS_OPERATORS if suffix == ".ts" else OPERATORS):
         if pattern.search(text):
             found.append((name, pattern.sub(repl, text, count=1)))
     descriptors = {fd.start() for fd in DESCRIPTOR.finditer(text)}
@@ -292,6 +303,22 @@ def heredoc_docstrings(text):
             body = "\n".join(lines[opened[1]:idx - 1])
             spans.update(num + opened[1] for num in docstring_lines(body))
             opened = None
+    return spans
+
+
+def ts_block_comments(text):
+    """Line numbers of `/* … */` blocks that open at the start of a line, both ends included.
+
+    Judged per line, a block body that does not start with `*` reads as code, and a number in it
+    turns into a false survivor. `*name()` outside a block stays a generator method.
+    """
+    spans = set()
+    opened = False
+    for idx, line in enumerate(text.splitlines(), 1):
+        opened = opened or line.lstrip().startswith("/*")
+        if opened:
+            spans.add(idx)
+            opened = "*/" not in line
     return spans
 
 
@@ -424,6 +451,7 @@ for rel, lines in sorted(changes.items()):
         continue
     original = path.read_text(encoding="utf-8")
     docs = docstring_lines(original) if suffix == ".py" else heredoc_docstrings(original)
+    blocks = ts_block_comments(original) if suffix == ".ts" else set()
     file_killed = 0
     file_alive = 0
     try:
@@ -431,7 +459,7 @@ for rel, lines in sorted(changes.items()):
             if lineno in docs:
                 not_mutable.append("%s:%d (docstring — documentation, not behavior)" % (rel, lineno))
                 continue
-            if COMMENTS.match(text):
+            if lineno in blocks or (TS_COMMENTS if suffix == ".ts" else COMMENTS).match(text):
                 not_mutable.append("%s:%d (comment or empty line)" % (rel, lineno))
                 continue
             candidates = mutants_for(text, suffix)

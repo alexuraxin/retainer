@@ -16,9 +16,11 @@
 #
 # Boundaries: only MODULE-level names are checked (functions and constants), not local variables or
 # function bodies — an internal edit of a declared function is not new scope. The check does not
-# judge whether a name is appropriate and does not replace review. Only `.py` and `.sh` files are read,
-# wherever they live: code under `docs/` is code. What the path exclusion leaves out is named in the
-# report, so a green exit never stands for files nobody looked at.
+# judge whether a name is appropriate and does not replace review. Only `.py`, `.sh` and `.ts` files
+# are read, wherever they live: code under `docs/` is code. A new `.ts` file is scope as a whole; in a
+# changed one the same name patterns apply, so only a column-0 `class X` or `UPPER = ...` is caught
+# there, and `export`, `function` and `const` forms are not read. What the path exclusion leaves
+# out is named in the report, so a green exit never stands for files nobody looked at.
 set -uo pipefail
 # The PLUGIN tree (where the command runs from) — not to be confused with the checked tree below.
 SELF="$(cd "$(dirname "$0")/.." && pwd)"
@@ -150,7 +152,7 @@ PATTERNS = (
     re.compile(r"^([A-Z_][A-Z_0-9]*)\s*(?::[^=]+)?=\s*\S"),
     re.compile(r"^(\w[\w-]*)\s*\(\)\s*\{"),
 )
-SUFFIXES = (".py", ".sh")
+SUFFIXES = (".py", ".sh", ".ts")
 # Documentation is filtered out by file type above, not by directory: a project may keep real code
 # under `docs/` (tools with their own tests and linters), and a prefix would drop it silently. Tests
 # and presets stay excluded — helpers of a case and the forms a preset ships are not task scope.
@@ -193,13 +195,14 @@ def file_at_base(rel):
 
 
 def added_names():
-    out = subprocess.run(["git", "-C", ROOT, "diff", "--unified=0", BASE, "--", "*.py", "*.sh"],
+    out = subprocess.run(["git", "-C", ROOT, "diff", "--unified=0", BASE, "--",
+                          "*.py", "*.sh", "*.ts"],
                          capture_output=True, text=True, check=False)
     if out.returncode != 0:
         print("✗ git diff in %s against %s failed" % (ROOT, BASE))
         sys.exit(2)
     fresh = subprocess.run(["git", "-C", ROOT, "ls-files", "--others", "--exclude-standard",
-                            "*.py", "*.sh"], capture_output=True, text=True, check=False)
+                            "*.py", "*.sh", "*.ts"], capture_output=True, text=True, check=False)
     chunks = [out.stdout]
     # Untracked files join the diff as is: the exclusion is decided once, in the row loop below.
     for rel in fresh.stdout.splitlines():

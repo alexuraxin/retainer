@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # retainer: ask the code graph of a project — where a name is defined, who calls it, how two names relate.
 #
-#   retainer-graph.sh [-C <project dir>] explain "<name>"
+#   retainer-graph.sh [-C <project dir>] explain "<name>"   — each neighbour with the file:line of its edge
 #   retainer-graph.sh [-C <project dir>] path "<A>" "<B>"
 #   retainer-graph.sh [-C <project dir>] refresh            — rebuild only if the code changed, answer nothing
 # exit 0 — answered (refresh: the graph is current) · 1 — the rebuild or the query failed · 2 — usage, no
@@ -121,6 +121,14 @@ prune
 rebuild || exit 1
 case "$CMD" in
   refresh) exit 0 ;;
-  explain) graphify explain "$2" --graph "$GRAPH" || exit 1 ;;
+  explain)
+    # graphify keeps the line of each edge in the graph and prints none; the module appends it. The
+    # answer is held whole -- the dot keeps its trailing newlines -- so that a module that fails for
+    # any reason (no python3, a graph of another shape, an answer that does not decode) leaves the
+    # answer as graphify gave it: the line is an addition, never a reason to lose the answer.
+    answer="$(graphify explain "$2" --graph "$GRAPH"; rc=$?; echo .; exit "$rc")" || exit 1
+    answer="${answer%.}"
+    printf '%s' "$answer" | python3 "$ROOT/bin/retainer_graph.py" "$GRAPH" 2>/dev/null \
+      || printf '%s' "$answer" ;;
   path) graphify path "$2" "$3" --graph "$GRAPH" || exit 1 ;;
 esac

@@ -26,16 +26,16 @@ acts, secret egress, new dependencies and writes to its own wiring. File edits a
 
 ## Hints
 
-<img src="assets/diagrams/hints.svg" width="100%" alt="Hints at the moment of a call: the code graph instead of a grep, the skill for the kind of file, a note from memory, the next step of the task">
+<img src="assets/diagrams/hints.svg" width="100%" alt="Hints at the moment of a call: the price of a cycle role, the skill for the kind of file, a note from memory, the next step of the task">
 
-Hooks name the right move at the call: the skill for this kind of work, the code graph instead of a grep, a
-note from the project's memory, the price of a heavy step, the next step of the task.
+Hooks name the right move at the call: the skill for this kind of work, a note from the project's memory,
+the price of a heavy step, the next step of the task.
 
 <details><summary>Every hook, and when a turn may stop</summary>
 
 | Hook | Does |
 |---|---|
-| `hooks/write_advice.py` | names the skill for the kind of file being written (kinds in `hooks/write_advice.rules`); on a grep for a function name, names the code-graph command (`hooks/search_advice.py`) |
+| `hooks/write_advice.py` | names the skill for the kind of file being written (kinds in `hooks/write_advice.rules`) |
 | `hooks/cd_paths.py` | after a `cd` in a Bash command, spells each relative path the command writes to from the `cd` target (lexer in `hooks/cd_paths_lex.py`), so the harness judges the file that will change instead of refusing a write to the session's own tree; a command whose directory it cannot tell is left as it was |
 | `hooks/session_context.py` | injects the hot part of `.retainer/PROJECT.md` at session start, and the code prose rule while the project's `[rigor] prose_lang` is on; shows the session mode line and the tracker line (the task list, and the task in work) |
 | `hooks/project_context.py`, `hooks/project_doc.py` | pick which part of the project document to feed; table `hooks/context.rules` |

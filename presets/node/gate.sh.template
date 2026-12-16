@@ -1,0 +1,224 @@
+#!/usr/bin/env bash
+# Full quality gate of a TypeScript project on Node.js — ONE command. The set of steps is held HERE.
+# Copy to <project>/scripts/gate.sh and adapt to the project layout.
+#
+# The run itself — `step`, the summary, traps, the [rigor] regulators — comes from the engine as a frame;
+# only how the project checks itself stays here. Code steps go first, discipline steps after them, and a
+# red step does not cancel the ones after it.
+#
+# Tools come from the project's own `node_modules/.bin`, pinned by `package-lock.json`: a global install
+# would judge the code by whatever version happens to be on the machine.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."          # repo root (flat layout)
+BIN="node_modules/.bin"
+
+RETAINER_HOME="${RETAINER_HOME:-$HOME/retainer}"
+GATE_FRAME="$RETAINER_HOME/bin/retainer-gate-frame.sh"
+if [ ! -f "$GATE_FRAME" ]; then
+  echo "❌ gate frame not found: $GATE_FRAME" >&2
+  echo "   Update the plugin: claude plugin update retainer@retainer" >&2
+  echo "   Or point to the engine root: RETAINER_HOME=/path/to/retainer bash scripts/gate.sh" >&2
+  exit 1
+fi
+# shellcheck source=/dev/null
+. "$GATE_FRAME"
+
+# Git hooks and a launchd CI runner start with a short PATH that has no node, while the tools in
+# node_modules/.bin start through `env node`. The runtime is looked up once here and put first on PATH.
+NODE="${NODE:-$(command -v node || true)}"
+for cand in /opt/homebrew/bin/node /usr/local/bin/node; do
+  if [ -z "$NODE" ] && [ -x "$cand" ]; then NODE="$cand"; fi
+done
+[ -n "$NODE" ] || NODE="$(ls -d "$HOME"/.nvm/versions/node/*/bin/node 2>/dev/null | tail -1 || true)"
+[ -z "$NODE" ] || { PATH="$(dirname "$NODE"):$PATH"; export PATH; }
+
+# shellcheck disable=SC2034  # declared by the gate, read by the engine frame
+GATE_STEPS="
+runtime|Node.js runtime (>= 22.18)
+lint|format + lint (biome ci)
+types|types (tsc strict)
+extras|installed tree matches the lock (npm ls)
+secret_scan|scan for hardcoded secrets
+tests|tests + coverage (node --test)
+guard_probe|rule guard (live command)
+hooks_check|versioned hooks wired in
+engine_steps|engine gate steps
+req_trace|requirement tracing req:ID
+"
+
+# ══ CODE HALF ═══════════════════════════════════════════════════════════════════════════════
+
+# Node runs `.ts` directly from 22.18 on, and from 23.6 on in the 23 line (type stripping on by
+# default); an older runtime fails every test file with a syntax error that names nothing about the version.
+step_runtime() {
+  if [ -z "$NODE" ] || [ ! -x "$NODE" ]; then
+    echo "✗ node not found on PATH, in /opt/homebrew/bin, /usr/local/bin or ~/.nvm. Specify: NODE=/path/to/node bash scripts/gate.sh"
+    return 1
+  fi
+  "$NODE" -e '
+const [major, minor] = process.versions.node.split(".").map(Number);
+if (major < 22 || (major === 22 && minor < 18) || (major === 23 && minor < 6)) {
+  console.log(`✗ node ${process.versions.node} does not run .ts files by default (22.18+, or 23.6+ in the 23 line)`);
+  process.exit(1);
+}
+console.log(`  node ${process.versions.node}`);
+'
+}
+step runtime step_runtime
+
+# tool <name> [args] — a binary of the locked tree. Missing means the tree was never installed, and the
+# step says how to install it instead of "command not found".
+tool() {
+  local name="$1"
+  shift
+  if [ ! -x "$BIN/$name" ]; then
+    echo "✗ $BIN/$name is missing — install the locked tree: npm ci"
+    return 1
+  fi
+  "$BIN/$name" "$@"
+}
+
+# `biome ci` checks format and lint in one pass and never writes: a gate that fixes the code it judges
+# reports "I fitted it", not "it matches".
+step lint    tool biome ci --colors=off --error-on-warnings .
+step types   tool tsc --noEmit -p .
+# `npm ls` exits non-zero on a missing, extraneous or invalid package and names it on stderr; the tree
+# itself on stdout is hundreds of lines nobody reads.
+step_extras() {
+  npm ls --all >/dev/null
+}
+step extras  step_extras
+
+SS="$(rigor secret_scan basic)"
+step_secret_scan() {
+  if [ -f scripts/secret-scan.sh ]; then
+    bash scripts/secret-scan.sh . "$SS"
+  else
+    echo "✗ secret_scan is enabled ($SS), but scripts/secret-scan.sh is missing — the control is not running."
+    echo "  Install it from presets/python/ (fail-closed: a security control does not stay silent)."
+    return 1
+  fi
+}
+if [ "$SS" != "false" ]; then step secret_scan step_secret_scan; else step_off secret_scan; fi
+
+# Coverage is Node's own: it maps to the .ts source lines, and each threshold fails the run by itself.
+# It counts only the files the tests loaded, so a module no test imports, and a project with no tests at
+# all, would read as 100%. Every src/**/*.ts absent from the lcov report is therefore red by name.
+step_tests() {
+  local missing
+  mkdir -p coverage || return 1
+  "$NODE" --test --experimental-test-coverage --test-coverage-include='src/**' \
+    --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 \
+    --test-reporter=spec --test-reporter-destination=stdout \
+    --test-reporter=lcov --test-reporter-destination=coverage/lcov.info \
+    'test/**/*.test.ts' || return 1
+  missing="$(find src -name '*.ts' ! -name '*.d.ts' 2>/dev/null | sort \
+    | grep -vxFf <(sed -n 's/^SF://p' coverage/lcov.info) || true)"
+  if [ -n "$missing" ]; then
+    echo "✗ no test loads these modules, so coverage never saw them:"
+    printf '%s\n' "$missing" | sed 's/^/    /'
+    echo "  Test each module; one holding only types is loaded by a bare import in a test: import \"../src/<file>.ts\";"
+    return 1
+  fi
+}
+step tests step_tests
+
+# ══ DISCIPLINE HALF ═══════════════════════════════════════════════════════════════════════════
+# Below are steps about policy, not about code. Each turns the gate red, but none cancels anything any more.
+
+# We actually run into the guard with a destructive command and expect a BLOCK: exactly that is what the probe feeds it.
+# Unlocked by the owner → the probe skips itself. RETAINER_HOME is set above, before the frame is sourced:
+# without the engine the gate does not start at all, so there is no "no engine" branch here — it would be unreachable.
+step_guard_probe() {
+  if [ -f "$RETAINER_HOME/hooks/selfcheck_guard.py" ]; then
+    python3 "$RETAINER_HOME/hooks/selfcheck_guard.py" \
+      || { echo "✗ the discipline guard does not block a destructive act"; return 1; }
+  else
+    # The frame exists in this tree (the gate does not start without it), but the probe does not — the rollout is incomplete.
+    # This is "nothing to check with", not a failure: the state is declared out loud and shown separately in the summary.
+    echo "  (no hooks/selfcheck_guard.py in $RETAINER_HOME — rollout incomplete, update the plugin)"
+    # shellcheck disable=SC2034  # declared by the gate, read by the engine frame
+    GATE_SKIP=1
+  fi
+}
+step guard_probe step_guard_probe
+
+# R: hooks are really wired in (rigor hooks_check). Skipped in CI (there is a fresh checkout without core.hooksPath,
+# CI itself runs the gate). The toggle's floor is "check enabled"; off = the kit's current behavior, not lower.
+step_hooks_check() {
+  local hp; hp="$(git config --get core.hooksPath 2>/dev/null || true)"
+  [ "$hp" = ".githooks" ] || {
+    echo "✗ core.hooksPath='${hp:-<unset>}' != .githooks — pre-push will not fire."
+    echo "  Wire it in: git config core.hooksPath .githooks"; return 1
+  }
+}
+if [ "$(rigor hooks_check true)" != "true" ]; then
+  step_off hooks_check
+elif [ -n "$IS_CI" ]; then
+  step_ci hooks_check
+else
+  step hooks_check step_hooks_check
+fi
+
+# R: the guard is REGISTERED as a hook (rigor guard_registration). The probe (step "rule guard")
+# proves the guard BLOCKS; this step proves it is LOADED at all. Skipped in CI. Does NOT fail the gate
+# (a warning): otherwise the first `retainer new` fails for everyone who has not wired in the engine yet.
+#
+# The check itself lives IN THE ENGINE, not here: where exactly the guard is wired is the engine's question, and it
+# has changed (settings.json → the plugin's hooks.json). A project gate must not know the wiring format,
+# otherwise every move requires a manual edit of gate.sh in EVERY project.
+if [ "$(rigor guard_registration true)" = "true" ] && [ -z "$IS_CI" ]; then
+  echo "▶ R: guard registered (the engine carries the check)"
+  WIRING="$RETAINER_HOME/bin/guard-wiring-check.sh"
+  if [ -f "$WIRING" ]; then
+    # Codes: 0 wired · 1 no wiring · 2 engine not connected · 3 doubled. All are warnings.
+    bash "$WIRING" || true
+  else
+    echo "  (no bin/guard-wiring-check.sh in $RETAINER_HOME — update the plugin; skipping)"
+  fi
+fi
+# The mark is OUTSIDE the block: inside it would travel into a foreign gate where this variable does not exist. The summary line
+# is needed so the step count in the run and in the summary matches, and the warning about an unwired guard
+# is not lost between them.
+# shellcheck disable=SC2034  # declared by the gate, read by the engine frame
+if [ "$(rigor guard_registration true)" = "true" ] && [ -z "$IS_CI" ]; then GATE_WIRING=1; fi
+
+# R: the ENGINE gate steps — in one line. The set of steps and their regulators live IN THE ENGINE, not here:
+# a project gate is a copy of the template taken at some point, and every new engine step would otherwise require
+# a manual edit of gate.sh in EVERY project. The measurement behind this: five steps added
+# in one wave ran in ZERO of three projects — written, covered by tests, merged, and not working.
+# Currently included: dead links in instructions, the canon of cycle roles, copies of protected files,
+# repeated guard stops, the volume of mandatory reading. Each can be switched off separately in [rigor].
+step_engine_steps() {
+  local STEPS_RUNNER="$RETAINER_HOME/bin/retainer-gate-steps.sh"
+  if [ -f "$STEPS_RUNNER" ]; then
+    bash "$STEPS_RUNNER" .
+  else
+    # The frame exists, the step runner does not — the rollout is incomplete. The state is declared out loud and lands
+    # in the summary on a separate line: "nothing to check with" and "passed" are different words there.
+    echo "  (no bin/retainer-gate-steps.sh in $RETAINER_HOME — rollout incomplete, update the plugin)"
+    # shellcheck disable=SC2034  # declared by the gate, read by the engine frame
+    GATE_SKIP=1
+  fi
+}
+step engine_steps step_engine_steps
+
+# R: requirement tracing req:ID + spec-drift detection (req_trace). Requirements — .retainer/requirements.md
+# (R-<n>: text, the owner edits with a key), tags `req: R-<n>` in code/tests. basic=advisory, thorough=fails.
+# The logic is richer than secret_scan (manifest parsing + path class + orphans) → moved to scripts/req-trace.sh
+# (testable, covered by CI). basic|thorough|false.
+RT="$(rigor req_trace basic)"
+step_req_trace() {
+  if [ -f scripts/req-trace.sh ]; then
+    bash scripts/req-trace.sh . "$RT"
+  else
+    echo "  (no scripts/req-trace.sh — install it from presets/python/req-trace.sh.template; nothing to trace with)"
+    # shellcheck disable=SC2034  # declared by the gate, read by the engine frame
+    GATE_SKIP=1
+  fi
+}
+if [ "$RT" != "false" ]; then step req_trace step_req_trace; else step_off req_trace; fi
+
+# ══ OUTCOME ═══════════════════════════════════════════════════════════════════════════════════
+gate_finish              # summary and verdict: the code of the FIRST failed step, the same one goes into the incident journal

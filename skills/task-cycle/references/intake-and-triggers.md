@@ -48,16 +48,15 @@ config, including when the component is born mid-work out of a review finding. I
 explicitly; a paragraph about complexity written into the plan in your own words is not a call.
 
 This trigger is enforced not by memory but by the `complexity_trace` gate step: a new code file
-(`.py`, `.sh`) without the line `# complexity: keep, step <1-7> — <what breaks without the component>`
-reddens the gate.
+(`.py`, `.sh`, `.ts`) without the line `# complexity: keep, step <1-7> — <what breaks without the component>`
+(`//` instead of `#` in `.ts`) reddens the gate.
 
 **Other triggers have no machine, or a weaker one — and this must be known by name, not in
 general.** The by-work advisor knows exactly the kinds of work listed in its table (for example, a
 markup edit names [[frontend-taste]]). The list lives in the table, not here: both a line count and
 a prose list rot on the next kind of work, equally silently. The agent reads the hint together with
 the call result, i.e. the FIRST file of a kind of work is written without it.
-[[diagnosing]] has no machine at all: its trigger is not a file-write event. [[graph-first]] has one:
-a grep for a code name gets the graph command from the same advisor.
+[[diagnosing]] and [[graph-first]] have no machine at all: neither trigger is a file-write event.
 The advisor's rule on the complexity budget is deferred to a separate task. Everything not named by
 a machine here is held by this page — and waiting for a hint from a machine that does not exist
 means never calling the skill. A red step is no reason to stop, even in an autonomous run — the

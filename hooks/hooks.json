@@ -40,7 +40,7 @@
         ]
       },
       {
-        "matcher": "Bash|Write|Edit|Grep",
+        "matcher": "Bash|Write|Edit",
         "hooks": [
           {
             "type": "command",

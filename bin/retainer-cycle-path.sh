@@ -7,11 +7,10 @@
 #   retainer-cycle-path.sh --issue <owner/repo> <N> — the files the task declares, before any edit
 # Prints two lines: `light` or `full`, then `why: <reason>`. exit 0 — answered · 2 — usage.
 #
-# LIGHT means no logic and little of it. A file is free of logic by its TYPE: documents, styles,
+# LIGHT means no logic. A file is free of logic by its TYPE: documents, styles,
 # pictures, translations. A template is free of logic only while the lines that changed carry no
 # template tag, no output expression, no script and no event handler. Every other type is logic,
-# so a type this list does not name takes the full path, and so does any change over
-# `light_max_lines` changed lines (global config, 100 by default; a picture counts as one).
+# so a type this list does not name takes the full path.
 # defer: the type list is fixed here, upgrade: a project whose non-logic files this list calls logic
 #
 # FULL WHEN IN DOUBT. No repository, no base branch, no common commit with it (a shallow CI clone),
@@ -20,7 +19,8 @@
 # reason. The light path removes checks, so only a positive answer may open it.
 #
 # Read by bin/retainer-tool-policy.sh (plan check and review off on the light path),
-# bin/retainer-gate-frame.sh (test steps not run on a light diff) and bin/retainer-route.sh.
+# bin/retainer-gate-frame.sh (test steps not run on a light diff), bin/retainer-ci-scope.sh (no
+# suite on a light pull request in the engine's CI) and bin/retainer-route.sh.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=bin/retainer-config.sh
@@ -30,9 +30,6 @@ usage(){
   echo "usage: retainer-cycle-path.sh [dir] | --diff [dir] [--base <ref>] | --issue <owner/repo> <N>" >&2
   exit 2
 }
-
-MAX="$(retainer_cfg light_max_lines 100)"
-case "$MAX" in ''|*[!0-9]*) MAX=100 ;; esac
 
 answer(){ printf '%s\nwhy: %s\n' "$1" "$2"; exit 0; }
 
@@ -133,12 +130,12 @@ kind_of(){  # kind_of <path> -> text | picture | template | logic
 
 # ── the diff: the tree against the merge base, untracked files included ──────────
 diff_path(){  # diff_path <dir> <empty: light|full> [base ref] — the second word: what an empty diff answers
-  local dir="$1" empty="$2" base="${3:-}" top mb add del path kind lines=0 count=0
+  local dir="$1" empty="$2" base="${3:-}" top mb path kind count=0
   top="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)" || answer full "not a git repository"
   [ -n "$base" ] || base="$(retainer_base_ref "$top")"
   mb="$(git -C "$top" merge-base "$base" HEAD 2>/dev/null)" \
     || answer full "no base branch, or no common commit with it (a shallow clone?)"
-  while IFS=$'\t' read -r -d '' add del path; do
+  while IFS= read -r -d '' path; do
     count=$((count + 1))
     kind="$(kind_of "$path")"
     [ "$kind" = logic ] && answer full "logic: $path"
@@ -146,8 +143,7 @@ diff_path(){  # diff_path <dir> <empty: light|full> [base ref] — the second wo
       template_logic "$top" "$mb" "$path" 2>/dev/null
       [ "$?" = 1 ] || answer full "template logic changed: $path"
     fi
-    case "$add$del" in *[!0-9]*|'') lines=$((lines + 1)) ;; *) lines=$((lines + add + del)) ;; esac
-  done < <(git -C "$top" diff --no-ext-diff --no-textconv -z --numstat --no-renames "$mb" -- 2>/dev/null)
+  done < <(git -C "$top" diff --no-ext-diff --no-textconv -z --name-only --no-renames "$mb" -- 2>/dev/null)
   while IFS= read -r -d '' path; do
     count=$((count + 1))
     kind="$(kind_of "$path")"
@@ -156,22 +152,19 @@ diff_path(){  # diff_path <dir> <empty: light|full> [base ref] — the second wo
       template_logic "$top" "" "$path" 2>/dev/null
       [ "$?" = 1 ] || answer full "template logic in a new file: $path"
     fi
-    if [ "$kind" = picture ]; then lines=$((lines + 1))
-    else lines=$((lines + $(wc -l < "$top/$path" 2>/dev/null || echo 0))); fi
   done < <(git -C "$top" ls-files -z --others --exclude-standard 2>/dev/null)
-  [ "$lines" -le "$MAX" ] || answer full "$lines changed lines, over light_max_lines = $MAX"
   if [ "$count" -eq 0 ]; then
     [ "$empty" = light ] && answer light "no change yet, the declared files decide"
     # The gate on a clean tree, CI on main after a merge: nothing narrows the run, so it runs whole.
     answer full "no change against $base, nothing narrows the run"
   fi
-  answer light "$count files without logic, $lines changed lines"
+  answer light "$count files without logic"
 }
 
 # ── the estimate: the files block of the task body ─────────────────────────────
 # Prints `light` or `full` with its reason on stdout as answer() does, without exiting the caller.
 issue_estimate(){
-  local slug="$1" num="$2" api token name lines total=0 count=0
+  local slug="$1" num="$2" api token name count=0
   api="$(retainer_cfg tracker_url http://localhost:3000)/api/v1"
   token="$(retainer_token)"
   [ -n "$token" ] || { printf 'full\nwhy: no tracker token, the task files were not read\n'; return 0; }
@@ -180,9 +173,8 @@ issue_estimate(){
   # -L: a renamed owner answers with a redirect to the same host, and the token travels with it.
   curl -sL --max-time 8 -H "Authorization: token $token" "$api/repos/$slug/issues/$num" \
     > "$WORK/issue.json" 2>/dev/null
-  # One parse of the files block in the engine: the readiness check's. Each declared file prints
-  # with the number of lines its places name; a bare path names none, and the diff judges its size.
-  BIN="$HERE" ISSUE="$WORK/issue.json" python3 - > "$WORK/files.tsv" 2>/dev/null <<'PY'
+  # One parse of the files block in the engine: the readiness check's. One declared file per line.
+  BIN="$HERE" ISSUE="$WORK/issue.json" python3 - > "$WORK/files.txt" 2>/dev/null <<'PY'
 import json, os, sys
 sys.path.insert(0, os.environ["BIN"])
 from retainer_ready_check import _claims
@@ -191,19 +183,17 @@ try:
         body = json.load(fh)["body"]
 except (OSError, ValueError, KeyError, TypeError):
     sys.exit(3)
-for name, spots in sorted(_claims(str(body or "")).items()):
-    print("{}\t{}".format(name, sum(1 for spot in spots if spot.startswith(":"))))
+for name in sorted(_claims(str(body or ""))):
+    print(name)
 PY
-  while IFS=$'\t' read -r name lines; do
+  while IFS= read -r name; do
     [ -n "$name" ] || continue
     count=$((count + 1))
     if [ "$(kind_of "$name")" = logic ]; then
       printf 'full\nwhy: the task declares logic: %s\n' "$name"; return 0
     fi
-    total=$((total + lines))
-  done < "$WORK/files.tsv"
+  done < "$WORK/files.txt"
   [ "$count" -gt 0 ] || { printf 'full\nwhy: the task #%s declares no files, or was not read\n' "$num"; return 0; }
-  [ "$total" -le "$MAX" ] || { printf 'full\nwhy: the task declares %s lines, over light_max_lines = %s\n' "$total" "$MAX"; return 0; }
   printf 'light\nwhy: the task declares %s files without logic\n' "$count"
 }
 

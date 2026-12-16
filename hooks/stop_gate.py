@@ -103,7 +103,8 @@ NOT_RUN = None  # the runner is declared but did not start: neither "green" nor 
 HAVE_TOMLLIB = sys.version_info >= (3, 11)
 if HAVE_TOMLLIB:
     import tomllib
-CODE_SUFFIX = frozenset((".py", ".sh", ".json", ".toml", ".yml", ".yaml"))
+TS_SUFFIX = ".ts"
+CODE_SUFFIX = frozenset((".py", ".sh", TS_SUFFIX, ".json", ".toml", ".yml", ".yaml"))
 # Test path form: `{stem}` is the changed module's name. The default is the engine's form; a
 # project sets its own via the `test_layout` key in ITS `.retainer/config.toml` — one string, or a
 # one-line array of them for a project with several code roots. Without it the hook looks for
@@ -137,6 +138,9 @@ TEST_PREFIX = "test_"
 # agent has nothing to fix, and three such turns burn the refusal budget and lift the gate for the
 # rest of the session.
 RUNNABLE_SUFFIX = frozenset((".py", ".sh"))
+# A `.ts` edit collects `.ts` tests only, and any other edit never collects them: a Python runner
+# handed a `.ts` test answers "no tests ran", the same false red as above.
+TS_RUNNABLE = frozenset((TS_SUFFIX,))
 # Per-turn cost cap. Counted by the target's WEIGHT, not by climb depth: climbing two levels can
 # cost three files or sixty-seven. Without a cap an edit to `<src>/__init__.py` pulls the whole
 # test tree
@@ -147,6 +151,8 @@ RUNNABLE_SUFFIX = frozenset((".py", ".sh"))
 MIRROR_LIMIT_DEFAULT = 25
 # The "sources:tests" root pair — the parsed `test_mirror`.
 Spec = tuple[str, str]
+# The test suffixes one edit's runner collects.
+Runnable = frozenset[str]
 TABLE_RE = re.compile(r"^\s*\[", flags=re.MULTILINE)  # start of the first TOML table
 # Escapes defined by the format. Anything not listed makes the string INVALID — the real
 # parse fails the whole file on such a string rather than leaving the character as is: "leaving"
@@ -981,8 +987,14 @@ def _guess(repo: Path, named: str, rivals: Rivals) -> str | None:
 
 
 def _test_path(path: str, layout: str) -> str | None:
-    """Where a module maps by the template; None — a template without a placeholder."""
+    """Where a module maps by the template.
+
+    None — the template has no placeholder, or the module and the template are of different
+    languages (`.ts` against any other): namesakes of two languages are not rivals for one test.
+    """
     if "{stem}" not in layout:
+        return None
+    if path.endswith(TS_SUFFIX) != layout.endswith(TS_SUFFIX):
         return None
     stem = Path(path).stem
     for prefix in ("retainer-", "retainer_"):
@@ -1052,7 +1064,7 @@ def _mirror_limit(repo: Path) -> int | None:
     return int(declared)
 
 
-def _weigh(target: Path) -> int:
+def _weigh(target: Path, runnable: Runnable) -> int:
     """How many test files a target pulls in: a file weighs one, a directory everything inside.
 
     The RUNNABLE is counted, not all code by suffix: a dir of only `test_users.json` and
@@ -1072,7 +1084,7 @@ def _weigh(target: Path) -> int:
         found = [path for path in target.glob(f"**/{TEST_PREFIX}*") if _is_file(path)]
     except OSError:
         return 0
-    return len([path for path in found if path.suffix in RUNNABLE_SUFFIX])
+    return len([path for path in found if path.suffix in runnable])
 
 
 def _mirrored(path: str, spec: Spec) -> list[str] | None:
@@ -1093,8 +1105,9 @@ def _mirror_target(repo: Path, path: str, spec: Spec, limit: int) -> str | None:
     taken — the hook states that with a separate reason, so "no target" and "expensive" do not
     blur.
     """
+    runnable = TS_RUNNABLE if path.endswith(TS_SUFFIX) else RUNNABLE_SUFFIX
     if _inside_tests(path, spec):
-        return _own_target(repo, path, limit)
+        return _own_target(repo, path, limit, runnable)
     if Path(path).suffix not in CODE_SUFFIX:
         # The same filter as in substitution mode: an edit to a README or an image inside the
         # sources
@@ -1102,10 +1115,10 @@ def _mirror_target(repo: Path, path: str, spec: Spec, limit: int) -> str | None:
         # the doc minimum.
         return None
     mirrored = _mirrored(path, spec)
-    return None if mirrored is None else _climb(repo, mirrored, limit)
+    return None if mirrored is None else _climb(repo, mirrored, limit, runnable)
 
 
-def _climb(repo: Path, mirrored: list[str], limit: int) -> str | None:
+def _climb(repo: Path, mirrored: list[str], limit: int, runnable: Runnable) -> str | None:
     """The nearest existing target: the same-named test itself, else the dir above it.
 
     The climb stops BEFORE reaching the test tree root: the root is the whole suite, and "an edit
@@ -1115,7 +1128,7 @@ def _climb(repo: Path, mirrored: list[str], limit: int) -> str | None:
     """
     named = repo / Path(*mirrored)
     if _is_file(named):
-        return _fits(repo, named, limit)
+        return _fits(repo, named, limit, runnable)
     for depth in range(len(mirrored) - 1, 1, -1):
         holder = repo / Path(*mirrored[:depth])
         if not _is_dir(holder):
@@ -1125,11 +1138,11 @@ def _climb(repo: Path, mirrored: list[str], limit: int) -> str | None:
         # "higher in
         # my app" from "higher in the shared apps dir": the target would land on neighbors' tests,
         # and running a foreign test passes an edit off as checked — worse than an empty match.
-        return _fits(repo, holder, limit)
+        return _fits(repo, holder, limit, runnable)
     return None
 
 
-def _fits(repo: Path, candidate: Path, limit: int) -> str | None:
+def _fits(repo: Path, candidate: Path, limit: int, runnable: Runnable) -> str | None:
     """A fit target lies inside the tree and weighs from one test up to the cap.
 
     Else there is none.
@@ -1154,7 +1167,7 @@ def _fits(repo: Path, candidate: Path, limit: int) -> str | None:
     # timeout is a vanished gate, not a refusal.
     if not _inside(repo, candidate):
         return None
-    if _is_file(candidate) and candidate.suffix not in RUNNABLE_SUFFIX:
+    if _is_file(candidate) and candidate.suffix not in runnable:
         # A FILE target must be something the runner can collect. `test_data.json` reaches here
         # by both paths — the mirror from a source and an edit inside the test tree — and a single
         # such
@@ -1162,7 +1175,7 @@ def _fits(repo: Path, candidate: Path, limit: int) -> str | None:
         # are alongside. Judge it here, not at each call: a third copy of the condition
         # would someday diverge from the first two.
         return None
-    weight = _weigh(candidate)
+    weight = _weigh(candidate, runnable)
     if not weight or weight > limit:
         return None
     return str(candidate.relative_to(repo))
@@ -1174,7 +1187,7 @@ def _inside_tests(path: str, spec: Spec) -> bool:
     return bool(parts) and parts[0] == spec[1]
 
 
-def _own_target(repo: Path, path: str, limit: int) -> str | None:
+def _own_target(repo: Path, path: str, limit: int, runnable: Runnable) -> str | None:
     """Target for an edit INSIDE the test tree.
 
     The test itself, and for anything else its directory.
@@ -1186,11 +1199,11 @@ def _own_target(repo: Path, path: str, limit: int) -> str | None:
     own directory serves as the target.
     """
     own = repo / path
-    if own.name.startswith(TEST_PREFIX) and own.suffix in RUNNABLE_SUFFIX:
+    if own.name.startswith(TEST_PREFIX) and own.suffix in runnable:
         # A deleted test does not become a target: the weight of a nonexistent path is zero, and
         # the lower bound of `_fits`
         # drops it where everything else is judged. There is deliberately no second check here.
-        return _fits(repo, own, limit)
+        return _fits(repo, own, limit, runnable)
     if own.suffix not in CODE_SUFFIX:
         # A README and images next to tests do not pull a run — the same filter as outside the test
         # tree.
@@ -1199,7 +1212,7 @@ def _own_target(repo: Path, path: str, limit: int) -> str | None:
         # bound does not guard such a target — a note edit would run the whole suite every turn.
         return None
     holder = own.parent
-    return _fits(repo, holder, limit) if _is_dir(holder) else None
+    return _fits(repo, holder, limit, runnable) if _is_dir(holder) else None
 
 
 def _forms(repo: Path, layouts: list[str]) -> Forms:

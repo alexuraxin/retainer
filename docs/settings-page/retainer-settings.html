@@ -504,11 +504,10 @@
               <div class="mnote" data-tool="second_opinion" data-ask-becomes="off"><span class="keymono">tool_second_opinion</span> <span>"ask" works as "off": no second opinion is requested</span></div>
             </div>
             <!-- The light path: the classifier (bin/retainer-cycle-path.sh) holds the exact type list; this
-                 row names it in words and carries the one threshold the owner sets. -->
+                 row names it in words. -->
             <div class="field sep">
-              <div class="key"><span>Light path</span> <span class="keymono">light_max_lines</span></div>
-              <input id="light_max_lines" inputmode="numeric" placeholder="100" spellcheck="false">
-              <div class="hint">A task with no logic in its files and in its diff goes without the plan check, the code review, the docs update and the gate's test steps, in a marathon too. No logic means documents, styles, pictures, translations, and templates whose changed lines carry no tag or script. The task, the gate's linters, merge-checker, the merge lock and a screenshot for you stay. The number is how many changed lines a light change may have; empty means 100.</div>
+              <div class="key"><span>Light path</span></div>
+              <div class="hint">A task with no logic in its files and in its diff goes without the plan check, the code review, the docs update and the gate's test steps, in a marathon too. No logic means documents, styles, pictures, translations, and templates whose changed lines carry no tag or script. The task, the gate's linters, merge-checker, the merge lock and a screenshot for you stay.</div>
             </div>
             <div class="what sep"><b>Which model a role runs on.</b> <span>Nothing picked — the session's model. Click the picked one again to go back to it. A recommendation: the skill passes the model at the role call, nothing forces it.</span></div>
             <div id="role-models" class="rows">
@@ -1185,7 +1184,7 @@
       "Save is locked:": "«Сохранить» закрыто:",
       "pick a project first — nothing is written without one.": "сначала выбери проект — без него ничего не пишется.",
       "Light path": "Облегчённый путь",
-      "A task with no logic in its files and in its diff goes without the plan check, the code review, the docs update and the gate's test steps, in a marathon too. No logic means documents, styles, pictures, translations, and templates whose changed lines carry no tag or script. The task, the gate's linters, merge-checker, the merge lock and a screenshot for you stay. The number is how many changed lines a light change may have; empty means 100.": "Задача, где ни в файлах, ни в диффе нет логики, идёт без проверки плана, ревью кода, обновления документов и шагов тестов гейта, в марафоне тоже. Без логики — это документы, стили, картинки, переводы и шаблоны, в изменённых строках которых нет тегов и скриптов. Остаются задача, линтеры гейта, merge-checker, замок мержа и снимок экрана тебе. Число — сколько изменённых строк может быть у облегчённой правки; пусто — 100."
+      "A task with no logic in its files and in its diff goes without the plan check, the code review, the docs update and the gate's test steps, in a marathon too. No logic means documents, styles, pictures, translations, and templates whose changed lines carry no tag or script. The task, the gate's linters, merge-checker, the merge lock and a screenshot for you stay.": "Задача, где ни в файлах, ни в диффе нет логики, идёт без проверки плана, ревью кода, обновления документов и шагов тестов гейта, в марафоне тоже. Без логики — это документы, стили, картинки, переводы и шаблоны, в изменённых строках которых нет тегов и скриптов. Остаются задача, линтеры гейта, merge-checker, замок мержа и снимок экрана тебе."
     };
     var I18N_TITLE = null;
     var LANG = "en";
@@ -1292,14 +1291,6 @@
         lines.push('<span class="c"># when to call tools (off never · ask propose · auto by itself)</span>');
         toolLines.forEach(function (l) { lines.push(l); });
       }
-      // The light-path threshold is written only when it holds digits: empty is the resolver's default,
-      // and a word would be read as that default anyway, so writing it would only hide the mistake.
-      var lml = (document.getElementById("light_max_lines").value || "").trim();
-      if (/^[0-9]+$/.test(lml)) {
-        lines.push('');
-        lines.push('<span class="c"># the light path: how many changed lines a change without logic may have</span>');
-        lines.push('<span class="k">' + pad("light_max_lines") + '</span>= <span class="v">"' + lml + '"</span>');
-      }
       // A role model is written only when one is picked: nothing picked is the session's model.
       lines.push('');
       lines.push('<span class="c"># which model a role runs on (unset = the session\'s model)</span>');
@@ -1391,7 +1382,6 @@
         ["tool_code_reviewer", "tool_plan_checker", "tool_tester", "tool_second_opinion"]
           .forEach(function (t) { setRadio(t, kv[t] || "ask"); });
         roleModels.forEach(function (r) { setRadio(r, kv[r]); });
-        document.getElementById("light_max_lines").value = kv.light_max_lines || "";
         render();
       }).catch(function () { render(); });   // no server (file://) → just the defaults
     }

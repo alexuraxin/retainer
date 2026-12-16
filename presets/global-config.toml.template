@@ -49,10 +49,9 @@ autonomy_level = "assisted"
 
 # The light path (bin/retainer-cycle-path.sh): a task whose declared files and diff carry no logic —
 # documents, styles, pictures, translations, templates without tags or scripts — gets no plan check and
-# no review, the marathon included, and the gate does not run its test steps. Logic in the diff, or more
-# changed lines than the threshold below, puts the task back on the full path. The task, the gate's
-# linters, merge-checker and the merge lock stay on both paths.
-# light_max_lines = "100"        # how many changed lines a light change may have
+# no review, the marathon included, and the gate does not run its test steps. Logic in the diff puts
+# the task back on the full path. The task, the gate's linters, merge-checker and the merge lock stay
+# on both paths.
 
 # Which model a role agent runs on (resolver bin/retainer-role-model.sh): sonnet | opus | haiku | fable.
 # Unset (or "inherit") — the session's model. Any other value is refused, and the role runs on the session's

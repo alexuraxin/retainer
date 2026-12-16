@@ -2,29 +2,34 @@
 # retainer new — creates a project with FULL discipline out of the box (ADR-0002).
 # Flat layout (code at the repo root). The first commit passes the full strict gate.
 #
-#   retainer-new.sh <name> [--django] [--no-install] [--path DIR]
+#   retainer-new.sh <name> [--node | --django] [--no-install] [--path DIR]
 #
+# --node        a TypeScript project on Node.js (presets/node) instead of the Python one
 # --django      add the preset's Django module (stub: marker in config, install later)
-# --no-install  no venv / no requirements-dev install / no gate run (files + commit only)
+# --no-install  no dependency install / no gate run (files + commit only)
 # --path DIR    parent directory (default $PWD)
 #
 # RETAINER_HOME  where retainer is installed (default ~/retainer)
 # RETAINER_RUNNER CI runner (default self-hosted)
 set -euo pipefail
 
+usage(){ echo "usage: retainer-new.sh <name> [--node | --django] [--no-install] [--path DIR]" >&2; exit 2; }
 NAME="${1:-}"
-[ -z "$NAME" ] && { echo "usage: retainer-new.sh <name> [--django] [--no-install] [--path DIR]" >&2; exit 2; }
+[ -z "$NAME" ] && usage
 shift
 
-DJANGO=0; INSTALL=1; PARENT="$PWD"
+STACK=python; DJANGO=0; INSTALL=1; PARENT="$PWD"
 while [ $# -gt 0 ]; do
   case "$1" in
+    --node)       STACK=node; shift ;;
     --django)     DJANGO=1; shift ;;
     --no-install) INSTALL=0; shift ;;
     --path)       PARENT="${2:?}"; shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
+# Django is a module of the Python stack: a Node project with it would get a marker nothing reads.
+[ "$STACK" = node ] && [ "$DJANGO" = 1 ] && usage
 
 case "$NAME" in
   *[!a-zA-Z0-9_-]*|[!a-zA-Z]*) echo "project name: letters/digits/-/_ , starts with a letter" >&2; exit 2 ;;
@@ -37,52 +42,72 @@ DEST="$PARENT/$NAME"
 
 [ -e "$DEST" ] && { echo "already exists: $DEST" >&2; exit 1; }
 [ -d "$PRESETS/python" ] || { echo "preset not found: $PRESETS/python (RETAINER_HOME=$RETAINER_HOME)" >&2; exit 1; }
+[ -d "$PRESETS/$STACK" ] || { echo "preset not found: $PRESETS/$STACK (RETAINER_HOME=$RETAINER_HOME)" >&2; exit 1; }
 # The work-state list is checked HERE, not at inlining: inlining runs after `git init` and two dozen
 # written files, so a refusal there would abort the project mid-tree.
 [ -f "$PRESETS/gitignore.workstate" ] || { echo "preset not found: $PRESETS/gitignore.workstate" >&2; exit 1; }
 
-echo "▶ creating $DEST (package: $PKG, django: $DJANGO)"
-mkdir -p "$DEST"/{scripts,.retainer,.githooks,.gitea/workflows,.gitea/ISSUE_TEMPLATE,"$PKG",tests}
+# A Node project keeps sources in src/ and tests in test/ (the TypeScript norm); a Python one keeps the
+# package at the root, named after the project.
+if [ "$STACK" = node ]; then
+  CODE_DIR="src"; TEST_DIR="test"
+  # npm refuses a package name with capitals; the project directory keeps the name as given.
+  NPM_NAME="$(printf '%s' "$NAME" | tr '[:upper:]' '[:lower:]')"
+  echo "▶ creating $DEST (TypeScript on Node.js, package: $NPM_NAME)"
+else
+  CODE_DIR="$PKG"; TEST_DIR=tests
+  echo "▶ creating $DEST (package: $PKG, django: $DJANGO)"
+fi
+mkdir -p "$DEST"/{scripts,.retainer,.githooks,.gitea/workflows,.gitea/ISSUE_TEMPLATE,"$CODE_DIR","$TEST_DIR"}
 cd "$DEST"
 git init -q
 
 # ── layout-agnostic presets (copied as is) ──────────────────────────
-cp "$PRESETS/python/pyproject.toml.template"       pyproject.toml
-cp "$PRESETS/python/setup.cfg.template"            setup.cfg
-cp "$PRESETS/python/requirements-dev.txt.template" requirements-dev.txt
 # File shape ships with the linter strictness: without it the editor applies its own width and
 # indent, and a plain "just saved the file" turns the gate red for the next person.
 cp "$PRESETS/.editorconfig.template"               .editorconfig
-# The project's only conftest: the base test timeout is extended ONLY by a marker, and the extension
-# is declared here. Without it the pyproject `timeout` cannot be raised legitimately — the first slow
-# test lowers the bar for everyone.
-cp "$PRESETS/python/conftest.py.template"          conftest.py
-# The yaml step judges that CI and config yamls parse; the default style rules would fail the
-# shipped workflows themselves.
-cp "$PRESETS/python/yamllint.yml.template"         .yamllint.yml
-# Release-age buffer: two lines, zero logic, works on every new project at once — poisoned packages
-# are caught within 1-3 days, a one-week buffer closes the window entirely.
-cp "$PRESETS/python/uv.toml.template"              uv.toml
-cp "$PRESETS/python/gate.sh.template"              scripts/gate.sh
 cp "$PRESETS/python/req-trace.sh.template"         scripts/req-trace.sh
 cp "$PRESETS/python/secret-scan.sh.template"       scripts/secret-scan.sh
+if [ "$STACK" = python ]; then
+  cp "$PRESETS/python/pyproject.toml.template"       pyproject.toml
+  cp "$PRESETS/python/setup.cfg.template"            setup.cfg
+  cp "$PRESETS/python/requirements-dev.txt.template" requirements-dev.txt
+  # The project's only conftest: the base test timeout is extended ONLY by a marker, and the extension
+  # is declared here. Without it the pyproject `timeout` cannot be raised legitimately — the first slow
+  # test lowers the bar for everyone.
+  cp "$PRESETS/python/conftest.py.template"          conftest.py
+  # The yaml step judges that CI and config yamls parse; the default style rules would fail the
+  # shipped workflows themselves.
+  cp "$PRESETS/python/yamllint.yml.template"         .yamllint.yml
+  # Release-age buffer: two lines, zero logic, works on every new project at once — poisoned packages
+  # are caught within 1-3 days, a one-week buffer closes the window entirely.
+  cp "$PRESETS/python/uv.toml.template"              uv.toml
+  cp "$PRESETS/python/gate.sh.template"              scripts/gate.sh
+  # coverage scope on the package (otherwise --cov measures everything)
+  printf '\n[tool.coverage.run]\nsource = ["%s"]\n' "$PKG" >> pyproject.toml
+else
+  sed "s/__NAME__/$NPM_NAME/g" "$PRESETS/node/package.json.template" > package.json
+  cp "$PRESETS/node/tsconfig.json.template"          tsconfig.json
+  # Biome formats by .editorconfig, so the editor and the gate share one set of numbers.
+  cp "$PRESETS/node/biome.json.template"             biome.json
+  cp "$PRESETS/node/gate.sh.template"                scripts/gate.sh
+fi
 chmod +x scripts/gate.sh scripts/req-trace.sh scripts/secret-scan.sh
-
-# coverage scope on the package (otherwise --cov measures everything)
-printf '\n[tool.coverage.run]\nsource = ["%s"]\n' "$PKG" >> pyproject.toml
 
 # tooling.md — policy (project name substituted)
 sed "s/<PROJECT>/$NAME/g" "$PRESETS/tooling.md.template" > tooling.md
 # PROJECT.md — context for agents
 sed "s/<PROJECT>/$NAME/g" "$PRESETS/PROJECT.md.template" > .retainer/PROJECT.md
 # CI — flat gate from scratch
-sed "s/__RUNNER__/$RUNNER/g" "$PRESETS/ci/gitea-actions.gate.yml.template" > .gitea/workflows/gate.yml
+GATE_CI=gitea-actions.gate.yml.template
+[ "$STACK" = node ] && GATE_CI=gitea-actions.gate-node.yml.template
+sed "s/__RUNNER__/$RUNNER/g" "$PRESETS/ci/$GATE_CI" > .gitea/workflows/gate.yml
 # The merge lock publishes the verdict the gated merge path and branch protection wait for; without it
 # nothing in the project writes that status. Same runner as the gate.
 sed "s/__RUNNER__/$RUNNER/g" "$PRESETS/ci/gitea-actions.merge-lock.yml.template" > .gitea/workflows/merge-lock.yml
-# Renovate keeps the exact pins of requirements-dev.txt moving, weekly, as one pull request. Same runner.
+# Renovate keeps the exact pins of the dependency manifest moving, weekly, as one pull request. Same runner.
 sed "s/__RUNNER__/$RUNNER/g" "$PRESETS/ci/gitea-actions.renovate.yml.template" > .gitea/workflows/renovate.yml
-cp "$PRESETS/python/renovate.json.template"       renovate.json
+cp "$PRESETS/$STACK/renovate.json.template"       renovate.json
 # The task skeleton ships with the project: the acceptance-block shape is a machine requirement of
 # the merge lock, and it can otherwise be learned only by hitting a refusal at the end of the work.
 cp "$PRESETS/issue-template.task.md.template" .gitea/ISSUE_TEMPLATE/task.md
@@ -90,7 +115,8 @@ cp "$PRESETS/issue-template.task.md.template" .gitea/ISSUE_TEMPLATE/task.md
 # must exist — otherwise cycle roles read emptiness while the project document claims the file exists.
 sed "s/<PROJECT>/$NAME/g" "$PRESETS/practices.md.template" > .retainer/practices.md
 
-# ── .importlinter (minimal VALID contract for an empty package) ──────────
+# ── .importlinter (minimal VALID contract for an empty package; Python only) ──────────
+if [ "$STACK" = python ]; then
 cat > .importlinter <<EOF
 # Architecture contracts — machine-checked (import-linter, command lint-imports).
 # ⛔ Under the guard. The starting contract is trivially true; fill it in for your layout.
@@ -117,8 +143,14 @@ source_modules =
 forbidden_modules =
     tests
 EOF
+fi
 
 # ── .retainer/config.toml (FLAT layout, full protected) ──────────────
+if [ "$STACK" = node ]; then
+  TEST_LAYOUT="test/{stem}.test.ts"; TEST_COMMAND="node --test"
+else
+  TEST_LAYOUT="tests/test_{stem}.py"; TEST_COMMAND=".venv/bin/pytest -q"
+fi
 cat > .retainer/config.toml <<EOF
 # $NAME/.retainer/config.toml — project config for retainer (flat layout).
 # All top-level keys and protected go BEFORE the [docs] table (otherwise the key lands in the table).
@@ -129,8 +161,8 @@ unlock_file = ".retainer/unlock"
 
 # Gate on a declared "done": test path shape ({stem} is the changed module's name) and what runs the
 # chosen paths. If unset the engine's shape is used, and in a project in another language no tests are found.
-test_layout = "tests/test_{stem}.py"
-test_command = ".venv/bin/pytest -q"
+test_layout = "$TEST_LAYOUT"
+test_command = "$TEST_COMMAND"
 
 # Tests laid out as a tree by layers — a mirror is used instead of test_layout: a pair of roots
 # "sources:tests", the module path maps with a test_ prefix on each segment, and with no exact test
@@ -198,6 +230,21 @@ js_gate            = false          # node --check + biome + node:test (JS/front
 regulations = "tooling.md"
 project_context = ".retainer/PROJECT.md"
 EOF
+# The heredoc above lists the Python stack's own config files under `protected`. A Node project has
+# none of them, so they give way to the files that weaken its gate when edited.
+if [ "$STACK" = node ]; then
+  awk '
+    /^  "(pyproject\.toml|conftest\.py|\.yamllint\.yml|setup\.cfg|\.importlinter|requirements-dev\.txt)",$/ { next }
+    { print }
+    /^  "scripts\/secret-scan\.sh",$/ {
+      print "  \"package.json\","
+      print "  \"package-lock.json\","
+      print "  \"tsconfig.json\","
+      print "  \"biome.json\","
+    }
+  ' .retainer/config.toml > .retainer/config.toml.next
+  mv .retainer/config.toml.next .retainer/config.toml
+fi
 [ "$DJANGO" = "1" ] && printf '\n# django module enabled at scaffold — install django-stubs/pytest-django/django-zeal later.\ndjango = true\n' >> .retainer/config.toml
 
 # The CI runner label is appended AFTER the heredoc (which deliberately does not substitute
@@ -236,6 +283,7 @@ them as rules), but mechanical hook enforcement exists only in Claude Code.
 EOF
 
 # ── git hooks (FLAT) ──────────────────────────────────────────────────────
+if [ "$STACK" = python ]; then
 cat > .githooks/pre-commit <<EOF
 #!/usr/bin/env bash
 # pre-commit: a fast subset (ruff format+check + codespell — seconds) so new code is born formatted
@@ -247,6 +295,21 @@ set -euo pipefail
 .venv/bin/ruff check $PKG tests
 .venv/bin/codespell $PKG tests
 EOF
+else
+cat > .githooks/pre-commit <<'EOF'
+#!/usr/bin/env bash
+# pre-commit: format + lint of the STAGED files (biome, seconds) so new code is born formatted and
+# clean at COMMIT. Types and tests run on pre-push/CI.
+# No node_modules (fresh clone) → soft skip: the guarantee comes from pre-push/CI, not this hook.
+set -euo pipefail
+[ -x node_modules/.bin/biome ] || { echo "▶ pre-commit: no node_modules — skipped (gate on pre-push/CI)"; exit 0; }
+# Biome starts through `env node`, and a hook gets a short PATH: the usual install places are added.
+PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+nvm_bin="$(ls -d "$HOME"/.nvm/versions/node/*/bin 2>/dev/null | tail -1 || true)"
+[ -z "$nvm_bin" ] || PATH="$PATH:$nvm_bin"
+node_modules/.bin/biome check --staged --no-errors-on-unmatched --colors=off
+EOF
+fi
 cat > .githooks/pre-push <<'EOF'
 #!/usr/bin/env bash
 # pre-push: the gate as the first line (the GUARANTEE is CI from scratch, not this hook).
@@ -297,6 +360,24 @@ chmod +x .githooks/pre-commit .githooks/pre-push .githooks/post-commit .githooks
 git config core.hooksPath .githooks
 
 # ── smoke package (fully covered by a test → coverage 100%) ─────────────────
+if [ "$STACK" = node ]; then
+cat > src/index.ts <<'EOF'
+/** Return true: a service check that the module loads. */
+export function healthcheck(): boolean {
+    return true;
+}
+EOF
+cat > test/index.test.ts <<'EOF'
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { healthcheck } from "../src/index.ts";
+
+test("the module loads and its health check answers true", () => {
+    assert.equal(healthcheck(), true);
+});
+EOF
+else
 printf '"""Package %s."""\n' "$PKG" > "$PKG/__init__.py"
 cat > "$PKG/core.py" <<EOF
 """Core of $PKG."""
@@ -317,8 +398,16 @@ def test_healthcheck() -> None:
     """The package imports and its health check answers True."""
     assert healthcheck()
 EOF
+fi
 
 # ── .gitignore + README ─────────────────────────────────────────────────────
+if [ "$STACK" = node ]; then
+cat > .gitignore <<'EOF'
+node_modules/
+coverage/
+*.tsbuildinfo
+EOF
+else
 cat > .gitignore <<'EOF'
 .venv/
 __pycache__/
@@ -329,9 +418,24 @@ __pycache__/
 .coverage
 htmlcov/
 EOF
+fi
 # Work state is inlined from the KIT's list, not from own lines: the same list is read by the kit
 # check on existing projects, and a second copy here would diverge from it silently.
 cat "$PRESETS/gitignore.workstate" >> .gitignore
+if [ "$STACK" = node ]; then
+cat > README.md <<EOF
+# $NAME
+
+A TypeScript project on Node.js under retainer discipline (full strictness out of the box, ADR-0002).
+
+## Development
+\`\`\`
+npm ci                        # Node.js >= 22.18; installs exactly what package-lock.json names
+bash scripts/gate.sh          # full gate: guard · biome format+lint · tsc strict · npm ls · node --test, coverage 100%
+\`\`\`
+Cycle: issue → branch → plan → plan-checker → code → gate → code-reviewer → commit(#N) → PR → merge.
+EOF
+else
 cat > README.md <<EOF
 # $NAME
 
@@ -344,9 +448,20 @@ bash scripts/gate.sh          # full gate: guard · ruff · WPS · mypy · impor
 \`\`\`
 Cycle: issue → branch → plan → plan-checker → code → gate → code-reviewer → commit(#N) → PR → merge.
 EOF
+fi
 
 # ── venv + install + gate (unless --no-install) ──────────────────────────
-if [ "$INSTALL" = "1" ]; then
+if [ "$INSTALL" = "1" ] && [ "$STACK" = node ]; then
+  echo "▶ npm install (writes package-lock.json) + gate…"
+  # The lock is born here from the exact pins of package.json; a failed install stops before the commit.
+  npm install --no-audit --no-fund || { echo "✗ npm install failed — the project is left without a commit" >&2; exit 1; }
+  if bash scripts/gate.sh; then
+    echo "✓ gate green on the empty project"
+  else
+    echo "✗ gate red — fix the smoke module/config until green BEFORE committing" >&2
+    exit 1
+  fi
+elif [ "$INSTALL" = "1" ]; then
   echo "▶ venv + requirements-dev + gate…"
   python3.12 -m venv .venv 2>/dev/null || python3 -m venv .venv
   .venv/bin/pip install -q -r requirements-dev.txt
@@ -357,16 +472,27 @@ if [ "$INSTALL" = "1" ]; then
     exit 1
   fi
 else
-  echo "▶ skipping install/gate (--no-install). Run the gate manually before committing."
+  if [ "$STACK" = node ]; then
+    echo "▶ skipping install/gate (--no-install). Run npm install once — it writes package-lock.json, which"
+    echo "  npm ci and CI need — then the gate, before the next commit."
+  else
+    echo "▶ skipping install/gate (--no-install). Run the gate manually before committing."
+  fi
 fi
 
 # ── first commit ───────────────────────────────────────────────────────────
 git add -A
 # --no-verify: the bootstrap commit legitimately has no #N (an empty project has no issue yet); the commit-msg hook is for later ones.
+if [ "$STACK" = node ]; then
+  GATE_LINE="Full gate (guard probe · biome format+lint · tsc strict · npm ls ·
+node --test, coverage 100%), strict configs, tooling.md policy, git hooks, CI, guard."
+else
+  GATE_LINE="Full gate (guard probe · ruff · WPS · mypy strict · import-linter · codespell ·
+pytest, coverage 100%), strict configs, tooling.md policy, git hooks, CI, guard."
+fi
 git commit --no-verify -q -m "chore: retainer scaffold — discipline out of the box (full strictness)
 
-Full gate (guard probe · ruff · WPS · mypy strict · import-linter · codespell ·
-pytest, coverage 100%), strict configs, tooling.md policy, git hooks, CI, guard.
+$GATE_LINE
 
 Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 

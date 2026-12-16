@@ -12,6 +12,12 @@ the lines: the check did not run on it.
 
 The `retainer:allow-prose` mark on the finding's line or the line before lifts it -- a per-finding
 escape from a false positive, without turning the regulator off.
+
+A `.ts` file is judged by its comments only: `//` and `/* */`, JSDoc included. Its reader is a
+comment lexer, not a parser: string and template literals are skipped whole, a regex literal is
+not known and a quote or `//` inside one can mislead it, a template nested in `${}` ends the outer
+one early, and an unclosed `/*` runs to the end of the file. With no parse, `unparsed` for it means
+the text could not be decoded.
 """
 
 from __future__ import annotations
@@ -29,7 +35,17 @@ ALLOW = "retainer:allow-prose"
 # Kit markers: the form is set by the complexity step (retainer-complexity-trace.sh), not the file
 # author. Matched from the comment start against a closed word list -- the escape is no wider than
 # the marker itself.
-PROSE_MARKER = re.compile(r"#\s*(complexity|prototype):")
+PROSE_MARKER = re.compile(r"(?:#|//)\s*(complexity|prototype):")
+# TypeScript tokens the comment lexer tells apart: a line comment, a block comment, and the three
+# string forms, read whole so that a `//` inside a string is not taken for a comment.
+TS_TOKEN = re.compile(
+    r"//[^\n]*"
+    r"|/\*.*?(?:\*/|\Z)"
+    r"|'(?:[^'\\\n]|\\.)*'"
+    r'|"(?:[^"\\\n]|\\.)*"'
+    r"|`(?:[^`\\]|\\.)*`",
+    re.DOTALL,
+)
 LONE_CR = re.compile("\r(?!\n)")
 # A finder judges one file: `(path, text) -> [(first line, last line, kind)]`.
 Finder = Callable[[str, str], "list[tuple[int, int, str]]"]
@@ -82,11 +98,25 @@ class _ProseScan:
             if not getattr(alias, "lineno", 0)
         }
 
+    @classmethod
+    def typescript(cls, source: str) -> list[tuple[int, int, str]]:
+        """Cyrillic comments of a TypeScript file; a block comment spans its lines."""
+        found = []
+        for token in TS_TOKEN.finditer(source):
+            text = token.group()
+            if text[0] != "/" or PROSE_MARKER.match(text):
+                continue
+            if cls._cyrillic(text):
+                first = source.count("\n", 0, token.start()) + 1
+                found.append((first, first + text.count("\n"), "comment"))
+        return found
+
     def findings(self) -> list[tuple[int, int, str]]:
         """Returns `(first line, last line, kind)` for every finding in the file."""
         return sorted(self._comments() | self._docstrings() | self._names())
 
-    def _cyrillic(self, text: str) -> bool:
+    @classmethod
+    def _cyrillic(cls, text: str) -> bool:
         return any("\u0400" <= char <= "\u04ff" for char in text)
 
     def _comments(self) -> set[tuple[int, int, str]]:
@@ -143,7 +173,8 @@ def lifted(source: str, line: int) -> bool:
 
 
 def _lang(path: str, source: str) -> list[tuple[int, int, str]]:
-    found = _ProseScan(source).findings()
+    ts_file = path.endswith(".ts")
+    found = _ProseScan.typescript(source) if ts_file else _ProseScan(source).findings()
     return [finding for finding in found if not lifted(source, finding[0])]
 
 

@@ -9,12 +9,17 @@ Layers and a split by domains give many files; running over them by reading and 
 the drain. The graph answers "where" and "what will break" in a single query.
 
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/bin/retainer-graph.sh" explain "<entity name>"   # where it lives + who calls it + what it depends on
+"${CLAUDE_PLUGIN_ROOT}/bin/retainer-graph.sh" explain "<entity name>"   # where it lives + who calls it + what it depends on, each with file:line
 "${CLAUDE_PLUGIN_ROOT}/bin/retainer-graph.sh" path "<A>" "<B>"           # how A relates to B
 ```
 
 `explain` and `path` walk the AST graph — deterministic and hit the target. Run the command from
 the project tree, or pass `-C <project dir>`.
+
+`explain` follows each neighbour with the line of its edge, `app/services/costs.py:123`: for a
+caller, the line of the call; for a callee, the line in this function that calls it; for the file or
+class that holds it, the line of its definition. The file opens at the place, with no grep after
+the answer.
 
 ## Where the graph lives, and why it is never stale
 
@@ -29,9 +34,6 @@ query in a tree builds its graph. Closing a task refreshes an existing graph in 
 A failed rebuild exits 1 with graphify's own words, and its graph is not used for the answer; the
 next query tries again. No graphify installed — exit 2 and the install command
 (`uv tool install graphifyy`).
-
-Searching for a function name with grep in a managed project brings a hint naming this command —
-take it instead of reading the grep output.
 
 ## The graph answers about FUNCTIONS. About properties and templates — NO
 
@@ -49,7 +51,7 @@ they are not Python.
 
 | You seek | Tool |
 |---|---|
-| who calls a **function** | `retainer-graph.sh explain` ✅ |
+| who calls a **function**, and on which line | `retainer-graph.sh explain` ✅ |
 | who reads a **property/model field** | **grep** — the graph does not know |
 | use in **templates** | **grep** — the graph does not index them |
 | how A relates to B | `retainer-graph.sh path` ✅ |

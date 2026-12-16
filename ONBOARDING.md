@@ -15,11 +15,15 @@ Restart Claude Code, then run `/retainer:install`: it checks the machine and ins
 <details><summary>Restarting, “repository not found”, what the plugin brings</summary>
 
 Lines starting with `/` are typed into the Claude Code chat (the Claude panel in VS Code, or `claude` in a
-terminal), not into a shell. If macOS opens a window offering to install "command line developer tools",
-click **Install**, wait for it to finish, then repeat the two lines.
+terminal), not into a shell. The Claude desktop app's local sessions (its **Code** tab) read the same
+`~/.claude`: type the two lines in VS Code or a terminal once, and the plugin is there too. If macOS opens
+a window offering to install "command line developer tools", click **Install**, wait for it to finish,
+then repeat the two lines.
 
 Restart Claude Code so it loads the plugin: in VS Code, ⌘⇧P → "Developer: Reload Window"; in a terminal,
-exit and run `claude` again.
+exit and run `claude` again; in the desktop app, start a new session. Cloud sessions — Claude Code on the
+web and the desktop app's cloud sessions — do not run retainer: they see neither this computer's
+`~/.claude` nor its tracker, settings page and keys.
 
 `marketplace add` takes the owner and the repository, not a URL. If it answers that the repository is not
 found, the installation is not broken: either the address is wrong, or your account cannot read the showcase.
@@ -42,7 +46,7 @@ asks for your password: Apple's developer tools and Homebrew. If they are missin
 xcode-select --install
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 ```
-Then run the lines Homebrew prints under "Next steps", **quit VS Code completely (⌘Q) and open it again** (in a
+Then run the lines Homebrew prints under "Next steps", **quit VS Code or the Claude app completely (⌘Q) and open it again** (in a
 terminal: open a new terminal window and run `claude`), and run `/retainer:install` again.
 A rerun installs only what is still missing. On Linux it prints the `apt` commands instead. Until python3 is
 there the hooks stay quiet and protection is off; the session start says so.
@@ -53,7 +57,7 @@ there the hooks stay quiet and protection is off; the session start says so.
 The tracker is offered too. When no tracker answers, the check gives three ways on, and you pick one:
 - **a local Gitea** on this Mac — the install group `gitea`: Gitea and its CI runner through Homebrew, both
   running as services, your first user, the tracker token in `~/.config/retainer/gitea_token` and the web
-  password in `~/.config/retainer/gitea_password` (both readable only by you, never shown), and a runner
+  password in `~/.config/retainer/gitea_password` (both readable only by you, never shown), and a runner <!-- retainer:allow-link: the install CREATES these files; a machine whose Gitea came before it has none -->
   registered under your user, so it serves every project of yours;
 - **a GitLab you already have** — its address and its token go on the settings page,
   `/retainer:settings`; GitLab itself is not installed;
@@ -73,7 +77,7 @@ The guard comes with the plugin: register nothing in `~/.claude/settings.json`. 
 
 `hooks/hooks.json` attaches the guard to `PreToolUse` (matcher `Bash`) and `Stop`
 from the versioned cache. The same file wires the work-kind advisor — `PreToolUse` with matcher
-`Bash|Write|Edit|Grep`; it cancels nothing, names the skill to take for that work, and on a grep for a function name names the code-graph command. Do NOT write anything into `~/.claude/settings.json` by hand — registered there too, it would be doubled.
+`Bash|Write|Edit`; it cancels nothing and names the skill to take for that work. Do NOT write anything into `~/.claude/settings.json` by hand — registered there too, it would be doubled.
 Restart the session (plugin hooks are read at startup) and verify with a live command — a guard probe in any project's gate.
 
 With auto-update on, Claude Code updates the plugin at startup. `/retainer:install` shows whether it
@@ -126,7 +130,7 @@ the gate and the merge lock run the version the hooks run.
 </details>
 
 ### 4a. With a tracker — Gitea or GitLab
-**New:** `<clone>/bin/retainer-new.sh <name>` — a scaffold with full strictness out of the box (gate, guard config, CI, AGENTS.md, the task skeleton `.gitea/ISSUE_TEMPLATE/task.md`).
+**New:** `<clone>/bin/retainer-new.sh <name>` — a scaffold with full strictness out of the box (gate, guard config, CI, AGENTS.md, the task skeleton `.gitea/ISSUE_TEMPLATE/task.md`). Add `--node` for a TypeScript project on Node.js ≥ 22.18: biome format and lint, `tsc` strict, `node --test` with coverage 100%, npm with a lock file.
 
 **Existing:** put in `.retainer/config.toml` + `.retainer/PROJECT.md`, then CI (template `<clone>/presets/ci/gitea-actions.gate.yml.template` → `.gitea/workflows/gate.yml`) and only after it `<clone>/bin/setup-repo.sh <owner/repo> --protect` <!-- retainer:allow-link: the paths are CREATED by this instruction, they do not exist in the engine itself -->
 
@@ -212,10 +216,9 @@ issue-first → plan → plan-checker → "ok" → code+tests → gate (green) �
   the agent does not wait for them and writes forks as separate issues. The gate and review are not removed.
 - **A change without logic takes the light path.** When the files a task declares and its diff are
   documents, styles, pictures, translations or templates with no tag or script in the changed lines,
-  within `light_max_lines` changed lines (100 by default), `<clone>/bin/retainer-cycle-path.sh` answers
-  `light`: plan-checker and code-reviewer do not run and the gate skips its test steps. The issue,
-  the gate's linters, merge-checker and the merge lock stay. Logic in the diff puts the task back on
-  the full cycle.
+  `<clone>/bin/retainer-cycle-path.sh` answers `light`: plan-checker and code-reviewer do not run and
+  the gate skips its test steps. The issue, the gate's linters, merge-checker and the merge lock stay.
+  Logic in the diff puts the task back on the full cycle.
 - code-reviewer looks for what will BREAK (three axes: spec / goal-adherence+wired / standards), not for a reason to approve.
 - **"Done" is under the gate too.** Besides the commit, a Stop hook holds the check: the tests mapped to the edits
   of the working tree run at the moment the agent ends its turn. Only the owner key removes it.

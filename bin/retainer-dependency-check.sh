@@ -59,6 +59,20 @@ except OSError:
     sys.stderr.write("UNREADABLE\n")
     sys.exit(2)
 seen = []
+# package.json is JSON with fixed dependency tables, and its other keys ("scripts", "private",
+# script names) read as package names line by line. The tables are read whole; a broken file is a
+# refusal, not an empty list.
+if os.path.basename(os.environ["MANIFEST"]) == "package.json":
+    import json
+    try:
+        data = json.loads("\n".join(manifest))
+    except ValueError:
+        sys.stderr.write("UNREADABLE\n")
+        sys.exit(2)
+    tables = ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies")
+    names = [key for table in tables for key in (data.get(table) or {})]
+    print("\n".join(sorted({key for key in names if key.lower() not in lock})))
+    sys.exit(0)
 for line in manifest:
     if SKIP.match(line) or "=" in line.split(":")[0] and "==" not in line:
         continue

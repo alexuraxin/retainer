@@ -10,7 +10,8 @@
 #      right to report "clean").
 #
 # SUBJECT -- prose, not text. A docstring, comment and definition name are read by everyone who comes
-# to the code; a string a user sees is written in the user's language and is not checked at all.
+# to the code; a string a user sees is written in the user's language and is not checked at all. In
+# a `.ts` file the subject is its comments.
 # Banning string literals would make the step harmful: it would demand translating error messages.
 #
 # CEILING. Targets are the lines a change adds against the base: a new file is judged whole, an
@@ -97,7 +98,8 @@ DIFF=(--no-ext-diff --no-color --no-textconv --text --inter-hunk-context=0)
 unset GIT_DIFF_OPTS   # its context option is applied after -U0 and would widen every hunk
 
 target() {  # target <path> -- 0 when the path is code prose the step judges
-  case "$MODE:$1" in *.py|content:*.sh) ;; *) return 1 ;; esac
+  # A `.ts` file is a target of the language mode only: the content finder parses it as Python.
+  case "$MODE:$1" in *.py|:*.ts|content:*.sh) ;; *) return 1 ;; esac
   case "/$1" in
     */.venv/*|*/build/*|*/dist/*|*/node_modules/*|*/generated/*) return 1 ;;
   esac

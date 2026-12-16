@@ -45,7 +45,7 @@ AI code usually reads like nobody owns it. Not here.
   <img src="docs/assets/showcase/tokens.svg" width="100%" alt="Tokens go into the work: without Retainer the agent reads file after file; with it the code graph answers, light changes take the light path, tests run only for what changed, and role agents can run on a cheaper model.">
 </p>
 
-<sub>**Enforced by:** a graph hint, the light path, targeted tests, a model per role.</sub>
+<sub>**Enforced by:** the light path, targeted tests, a model per role.</sub>
 
 <p align="center">
   <img src="docs/assets/showcase/autonomy.svg" width="100%" alt="Four autonomy levels from manual to marathon: fewer questions at each level, while review, tests and the guard stay on at every level.">

@@ -114,7 +114,7 @@ gate_mark() { GATE_DONE="$GATE_DONE$1|$2
 # error. A numeric contract over foreign codes would turn a broken tool into "does not count"
 # — i.e. a green gate with tests not run.
 # THE LIGHT PATH. A diff with no logic in it (bin/retainer-cycle-path.sh --diff: documents, styles,
-# pictures, templates without tags or scripts, within the line threshold) does not run the TEST
+# pictures, templates without tags or scripts) does not run the TEST
 # steps — a step named `tests` or ending in `_tests`. Every other step runs: linters, the engine's
 # steps, the project's own. The answer is asked once, at the first test step, and shown in the
 # summary as its own state. A classifier that is missing, fails or answers anything but `light`

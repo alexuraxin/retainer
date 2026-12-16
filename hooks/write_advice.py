@@ -47,18 +47,17 @@ The table of work kinds is data, not code: `write_advice.rules` next to this fil
 kind
 means adding a row, not editing the hook.
 
-Three branches, and they are independent
-────────────────────────────────────────
+Two branches, and they are independent
+──────────────────────────────────────
 The first names a SKILL for the kind of file being edited. The second feeds a project-context
 SECTION for the same kind -- the pitfalls the project wrote about itself, which the agent reads
-only if it decides to open the file. The third, in `search_advice.py`, judges not a write but a
-search: a grep for a code name gets the code-graph command. The event, channel and failure class
-of the branches coincide, so they live in one hook: three hooks would mean three python processes
-per call in every project.
+only if it decides to open the file. The event, channel and failure class of the branches
+coincide, so they live in one hook: two hooks would mean two python processes per call in every
+project.
 
-Any of them may fire -- the texts are printed separated by a blank line, in a fixed order. The
-"checked in this turn" mark of each branch is SEPARATE (skill name, section heading, the search
-key), otherwise one would silence another and the later hint would never appear.
+Either of them may fire -- the texts are printed separated by a blank line, in a fixed order. The
+"checked in this turn" mark of each branch is SEPARATE (skill name, section heading), otherwise one
+would silence the other and the later hint would never appear.
 
 Table parsing and section extraction live in neighbors: `project_context.py` decides what to feed
 and relies on `project_doc.py`, which reads the sources. They have three readers -- this hook, the
@@ -120,11 +119,6 @@ if str(_HERE) not in sys.path:
 _LIB: ModuleType | None = None
 with contextlib.suppress(ImportError):
     _LIB = importlib.import_module("project_context")
-# The third branch, the search hint, lives in its own neighbor for the same ceiling, loaded the
-# same way.
-_SEARCH: ModuleType | None = None
-with contextlib.suppress(ImportError):
-    _SEARCH = importlib.import_module("search_advice")
 # Redirect target. The `2>&1` form has no target and is defused by the character CLASS: `&` is
 # excluded from it, so there is nothing to match after `>`. A check for a descriptor before `>` is
 # absent deliberately -- it would cut `1>`, `&>` and `2>`, exactly the forms that write to a named
@@ -282,12 +276,8 @@ def _advise(event: Event) -> str:
     if root is None:
         return ""
     names = [Path(target).name for target in _targets(event)]
-    # The search branch judges the search pattern, not the write targets; the turn mark is handed
-    # to it and asked only when it is about to speak.
-    search = "" if _SEARCH is None else _SEARCH.hint(event, _HERE.parent, _checked)
-    return "\n\n".join(
-        said for said in (_skill(event, names), _context(event, root, names), search) if said
-    )
+    said = (_skill(event, names), _context(event, root, names))
+    return "\n\n".join(text for text in said if text)
 
 
 def main() -> None:

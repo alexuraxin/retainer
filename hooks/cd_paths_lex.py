@@ -7,7 +7,7 @@ would be a wider way to send a rewritten command to a different file.
 
 Its own module for the member and complexity limits of wemake-python-styleguide (WPS): the hook
 is called by path, and this neighbor is loaded fail-open, as `write_advice.py` loads
-`search_advice.py`.
+`project_context.py`.
 """
 
 from __future__ import annotations

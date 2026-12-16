@@ -1,6 +1,6 @@
 ---
 name: retrofit
-description: "Bring an existing project up to the retainer kit with a phased WPS/mypy ratchet when a strict gate yields a flood of violations. Deferred items go into the RATCHET journal. Trigger words (RU+EN): ретрофит, вал нарушений, ратчет, подключить к коробке / retrofit, flood of violations, ratchet, adopt into the kit."
+description: "Bring an existing project up to the retainer kit with a phased ratchet (WPS/mypy on Python, tsc/biome on TypeScript) when a strict gate yields a flood of violations. Deferred items go into the RATCHET journal. Trigger words (RU+EN): ретрофит, вал нарушений, ратчет, подключить к коробке / retrofit, flood of violations, ratchet, adopt into the kit."
 disable-model-invocation: true
 ---
 
@@ -68,6 +68,75 @@ Each deferred phase/code is a LINE in the debt journal: what is deferred, why, t
 The journal **shrinks** as phases close. The gate is green at every stage, but new debt does not
 pass: the active phase's WPS codes are already strict, and a new file must be clean by the enabled
 categories.
+
+## A TypeScript project
+
+The same moves on a project with `package.json` and `tsconfig.json`. The target is the Node box that
+`retainer new --node` lays down: `presets/node/biome.json.template`, `presets/node/tsconfig.json.template`,
+`presets/node/gate.sh.template`, `presets/node/package.json.template`,
+`presets/node/renovate.json.template` and the CI job `presets/ci/gitea-actions.gate-node.yml.template`.
+
+### Step 0 — measure
+
+```bash
+bin/blast-radius.sh        # from the project root; code-directory arguments are not used on TS
+```
+The stack is picked by `package.json` + `tsconfig.json`; the counters run the project's own
+`node_modules/.bin`: `tsc strict` (located errors of `tsc --noEmit --strict`), `biome lint` (errors +
+warnings), `biome format` (files to reformat). Biome reads the project's `biome.json`, or its defaults
+when there is none: to measure against the box, put `presets/node/biome.json.template` in place as an
+uncommitted `biome.json` first, with the test runner's globals (`describe`, `it`, `expect` of vitest or
+jest) listed in `javascript.globals`: otherwise `noUndeclaredVariables` counts every test call and
+swamps the total. A counter that reads `not installed, not counted` or `no result, not counted` leaves
+the verdict `none`: install the locked tree (`npm ci`) or fix the tsconfig, then measure again. A
+project on prettier or eslint has no biome in its lock at all: adding the box's pinned
+`@biomejs/biome` to its dev dependencies is an install the owner runs, since the guard refuses it. The
+thresholds are the Python ones: few (≤ ~40) → fix at once, a flood → the phases below.
+
+### Step 1 — adopt the cheap NOW
+
+`biome format --write` (mechanical: one commit takes the whole format count) · the node gate
+(`presets/node/gate.sh.template` → `scripts/gate.sh`) · the pinned dev tools and `renovate.json` from the
+box · the gate-node CI job · git hooks · the `[rigor]` regulators. Five places where the box does not
+fit legacy as is:
+- **The `runtime` step wants Node 22.18 or later**, the floor for running `.ts` directly. A project with
+  its own build sets that floor to its `engines.node`.
+- **TypeScript 7 defaults `types` to empty**: a project that uses `process` or other Node globals needs
+  `"types": ["node"]`, as the box's tsconfig has, or every such use is an error.
+- **The `tests` step runs `node --test` over `test/**/*.test.ts`.** A project on vitest or jest keeps its
+  own runner and globs in that step; a step that finds no test file is not a green suite.
+- **The `tests` step counts coverage under `src/` only** (`--test-coverage-include='src/**'`, `find
+  src`). A project whose code lives in `lib/` or `packages/*` gets a green step over nothing until both
+  name its own root.
+- **The `tests` step demands 100 % coverage and fails on any module no test loads.** On legacy it starts
+  at the measured floor, with a RATCHET line raised as tests land.
+
+The box's runtime flags (`module`/`moduleResolution: nodenext`, `verbatimModuleSyntax`,
+`erasableSyntaxOnly`, `allowImportingTsExtensions`) describe running `.ts` directly on Node. A project
+with its own build keeps its module settings: moving to them is a migration, not a ratchet phase.
+Biome takes over from prettier and eslint. Prettier leaves in the same commit as `biome format
+--write`, or two formatters rewrite each other's output; eslint stays, called from the gate's `lint`
+step next to `biome ci`, until phase 1 closes, so the project is never without a linter. ⛔ On the node
+box the guard holds `package.json`, `package-lock.json`, `tsconfig.json`, `biome.json` and `scripts/gate.sh` — the
+very files each phase edits: the owner applies those edits by a key in the terminal.
+
+### Step 2 — tsc flags and biome rules by phases
+
+`tsconfig.json` and `biome.json` carry only what the current phase has turned on:
+
+| Phase | `tsconfig.json` | `biome.json` | Why in this order |
+|---|---|---|---|
+| 1 | `strict: true`, `noFallthroughCasesInSwitch` | the box's `correctness` and `suspicious` rules, `security` | defects: null and undefined, implicit `any`, `==`, unused and undeclared names, duplicate keys, a fallthrough |
+| 2 | `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride` | — | correct but loud on legacy: every index read becomes `T \| undefined` |
+| 3 | — | the box's `complexity` rules, then any style group the project keeps | cleanups last |
+
+Each phase: turn it on, fix, **a green gate**, a commit, the next phase — the Python rhythm. Step 0
+counts only `--strict`: before phase 2, measure it with the phase's flags set and
+`node_modules/.bin/tsc --noEmit -p .`. A tsc flag covers the whole project at once, so a phase 1 that
+is itself a flood is taken by `strict`'s member flags: `strictNullChecks` first (real bugs),
+`noImplicitAny` last (annotations) — the mypy order of step 3. A biome rule that is a PERMANENT
+exception for some files goes into `overrides` with a rationale, as `WPS421` does on Python. Every
+deferred flag or rule is a line in the RATCHET journal (step 4).
 
 ## The invariant
 
