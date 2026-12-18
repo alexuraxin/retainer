@@ -30,6 +30,7 @@ test_command = ".venv/bin/pytest -q"
 # mutate_paths — what the `mutation_probe` gate step breaks, one construct at a time: a string or a one-line array
 # of paths. Unset or empty — the step is silent. Its tests are the ones test_layout / test_mirror find, run by
 # test_command; with none of the three the engine's layout holds (shell tests under tests/, run by bash).
+# A `.go` edit is tested by its package directory, run by test_command, or by `go test` when it is unset.
 # mutate_paths = ["app/core"]
 
 # MIRROR — for projects where tests are laid out as a tree by layers and the test directory carries names that

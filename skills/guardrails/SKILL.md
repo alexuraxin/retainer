@@ -44,11 +44,13 @@ workflows, the regulation, agent instructions, the guard itself and its config.
   other keys are read, and the broken value keeps its gate on.
 - **The new-dependency gate** (on by default, turned off by `guard_dependency = false`): a command
   that ADDS a package via a language manager (`pip install X`, `poetry add`, `uv add`, `uv pip
-  install X`, `npm i X` — including `-g`) is blocked without a key: a new dependency is the owner's
-  decision. The manager registry is closed: others are not judged until their form is met live.
-  Restoring the declared (`npm ci`, `pip install -r`, `poetry install`, `uv sync`), installing your
-  own project (`pip install -e .`), bootstrapping the manager (`pip install -U pip`) and system
-  managers (`brew`) are not touched. A redirect (`> pip.log 2>&1`) names no package; a quoted
+  install X`, `npm i X` — including `-g`, `go get X`, `go install X@version`) is blocked without a
+  key: a new dependency is the owner's decision. The manager registry is closed: others are not
+  judged until their form is met live. Restoring the declared (`npm ci`, `pip install -r`,
+  `poetry install`, `uv sync`, `go mod download`, `go mod tidy`), installing your own project
+  (`pip install -e .`, `go install ./cmd/x`), bootstrapping the manager (`pip install -U pip`) and
+  system managers (`brew`) are not touched. Go also adds a dependency through an `import` plus
+  `go mod tidy`; that form is not judged, and the new `require` shows in the diff of `go.mod`. A redirect (`> pip.log 2>&1`) names no package; a quoted
   operator (`'>'`) is a plain word and is judged as one.
 - **The destructive gate** (opt-in, `guard_destructive = true`, legacy `guard_git`): `reset --hard`,
   `clean -f`, `branch -D`, `checkout .`, `restore .`, force-push (also by a `+ref` refspec), a push

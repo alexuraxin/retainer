@@ -7,6 +7,8 @@
 # Needed: ruff, flake8 + wemake-python-styleguide, mypy. Missing — install the box's requirements-dev.txt.
 # TypeScript (package.json + tsconfig.json in the cwd): tsc and biome from ./node_modules/.bin only; a
 # missing tool is named as not counted, never read as zero. Code-dir arguments are not used there.
+# Go (go.mod in the cwd, no TypeScript pick): go and gofmt from PATH; staticcheck only as `go tool
+# staticcheck` when go.mod pins it with a `tool` line. Same rule: a missing tool is not a zero.
 set -euo pipefail
 
 # $1 = the total, $2 = the stack's first ratchet step (optional).
@@ -61,6 +63,69 @@ if [ -f package.json ] && [ -f tsconfig.json ]; then
     "$types" "$lint" "$fmt" "$tot"
   echo
   if [ -n "$missing" ]; then echo "  verdict: none — not counted: $missing"; else echo "  verdict: $(verdict "$tot")"; fi
+  exit 0
+fi
+
+# ── Go: each counter prints a number, or why it is not counted ──
+# $1 = the tool's output, $2 = its exit code. Findings are `file.go:line:col: message` lines; go vet
+# prints a compile error in the vetted package with the `vet: ` prefix, and those are not findings. One in a
+# package it imports has no prefix and is counted; the verdict on such a module is "does not build" anyway.
+go_count(){
+  local n
+  n="$(grep -vE '^vet: ' <<<"$1" | grep -cE '\.go:[0-9]+:[0-9]+: ' || true)"
+  if [ "$2" -ne 0 ] && [ "$n" -eq 0 ]; then echo "no result, not counted"; else echo "$n"; fi
+}
+
+if [ -f go.mod ]; then
+  # A `toolchain` line newer than the local go would make go download one: no result instead. Modules may
+  # still be fetched into the module cache; the project tree is not written.
+  export GOTOOLCHAIN=local
+  fmt="not installed, not counted"; vet="not installed, not counted"; sc="not installed, not counted"
+  broken=0; gopath="$(command -v go || echo none)"; sctool="not pinned in go.mod"
+  if grep -qE '^[[:space:]]*(tool[[:space:]]+)?honnef\.co/go/tools/cmd/staticcheck' go.mod; then
+    sctool="go tool (go.mod)"
+  fi
+  if command -v gofmt >/dev/null; then
+    rc=0; out="$(gofmt -l . 2>/dev/null)" || rc=$?
+    # gofmt -l lists one unformatted file per line; a parse error goes to stderr and exits 2. The go tool
+    # skips testdata/, vendor/, directories starting with . or _ and files starting with _: so does the count.
+    fmt="$(grep -vE '(^|/)((testdata|vendor|[._][^/]+)/|_[^/]*$)' <<<"$out" | grep -c . || true)"
+    if [ "$rc" -ne 0 ] && [ "$fmt" -eq 0 ]; then fmt="no result, not counted"; fi
+  fi
+  if [ "$gopath" != none ]; then
+    rc=0; out="$(go vet ./... 2>&1)" || rc=$?
+    # The text run cannot tell an imported package's compile error from a finding; -json can: findings come
+    # out as JSON with exit 0, a compile error of either kind as a located line with exit 1.
+    rc_json=0; out_json="$(go vet -json ./... 2>&1)" || rc_json=$?
+    if [ "$rc_json" -ne 0 ] && grep -qE '\.go:[0-9]+:[0-9]+: ' <<<"$out_json"; then broken=1; fi
+    if [ "$broken" -gt 0 ]; then vet="$(go_count "$out" 0)"; else vet="$(go_count "$out" "$rc")"; fi
+    # `./...` over a module with no package: vet exits 0 having checked nothing.
+    if grep -qF 'matched no packages' <<<"$out"; then vet="no result, not counted"; fi
+    if [ "$sctool" != "not pinned in go.mod" ]; then
+      # stdout only: a failed build of the tool itself prints located errors on stderr, and is no result.
+      rc=0; out="$(go tool staticcheck ./... 2>/dev/null)" || rc=$?
+      sc="$(go_count "$out" "$rc")"
+    fi
+  fi
+  tot=0; missing=""
+  for row in "gofmt=$fmt" "go vet=$vet" "staticcheck=$sc"; do
+    case "${row#*=}" in
+      *[!0-9]*) missing="${missing:+$missing, }${row%%=*}" ;;
+      *) tot=$((tot + ${row#*=})) ;;
+    esac
+  done
+  echo "stack:   go (go.mod)"
+  echo "tools:   go: $gopath · gofmt: $(command -v gofmt || echo none) · staticcheck: $sctool"
+  echo "sources: the module as go.mod sees it, ./... (code-dir arguments are not used)"
+  echo
+  echo "── TOTAL ──────────────────────────────"
+  printf "  gofmt                : %s\n  go vet               : %s\n  staticcheck          : %s\n  TOTAL                : %s\n" \
+    "$fmt" "$vet" "$sc" "$tot"
+  echo
+  # A module that does not build is no ratchet case, whatever else is missing: named first.
+  if [ "$broken" -gt 0 ]; then echo "  verdict: none — does not build (go vet reports compile errors)"
+  elif [ -n "$missing" ]; then echo "  verdict: none — not counted: $missing"
+  else echo "  verdict: $(verdict "$tot")"; fi
   exit 0
 fi
 

@@ -57,7 +57,7 @@ import shlex
 import subprocess
 import sys
 import types
-from pathlib import Path
+from pathlib import Path, PurePath
 
 # What to check on a turn: the repository, the refusal-budget slot, the test list, code edits and
 # the reason no tests were found (emptiness comes in kinds, and each is fixed differently).
@@ -104,7 +104,11 @@ HAVE_TOMLLIB = sys.version_info >= (3, 11)
 if HAVE_TOMLLIB:
     import tomllib
 TS_SUFFIX = ".ts"
-CODE_SUFFIX = frozenset((".py", ".sh", TS_SUFFIX, ".json", ".toml", ".yml", ".yaml"))
+GO_SUFFIX = ".go"
+CODE_SUFFIX = frozenset((".py", ".sh", TS_SUFFIX, GO_SUFFIX, ".json", ".toml", ".yml", ".yaml"))
+# A Go test lives beside its code as `{stem}_test.go`, and `go test` takes the package directory:
+# handed the test file alone, it compiles that file without the rest of its package.
+GO_TEST_TAIL = "_test.go"
 # Test path form: `{stem}` is the changed module's name. The default is the engine's form; a
 # project sets its own via the `test_layout` key in ITS `.retainer/config.toml` — one string, or a
 # one-line array of them for a project with several code roots. Without it the hook looks for
@@ -959,8 +963,13 @@ def _match(repo: Path, path: str, layout: str, rivals: Rivals) -> str | None:
 
     The test path form is taken from the project template — and "this is a test itself" is learned
     from the same place, by the head and
-    tail of the template. None — the edit is matched to no test.
+    tail of the template. None — the edit is matched to no test. A `.go` edit is matched by the Go
+    convention before the template, and only under a Go template: a `{stem}_test.go` template would
+    pass a test file as itself, and a project whose forms are all of another language has a
+    `test_command` that cannot run a Go package.
     """
+    if path.endswith(GO_SUFFIX):
+        return _go_target(repo, path) if layout.endswith(GO_SUFFIX) else None
     head, _, tail = layout.partition("{stem}")
     if head != layout and path.startswith(head) and path.endswith(tail):
         return path
@@ -986,6 +995,25 @@ def _guess(repo: Path, named: str, rivals: Rivals) -> str | None:
     return named
 
 
+def _go_target(repo: Path, path: str) -> str | None:
+    """The package of a `.go` edit as `go test` takes it: `.` at the module root, `./<dir>` below.
+
+    The edit is a `_test.go` itself or has `{stem}_test.go` beside it. None — that test is absent
+    (a deleted package would hand `go test` a missing directory, a red that does not exist), or the
+    path lies under `testdata`, which the go tool does not build.
+    """
+    own = PurePath(path)
+    if "testdata" in own.parts:
+        return None
+    named = own.with_name(own.stem + GO_TEST_TAIL)
+    if own.name.endswith(GO_TEST_TAIL):
+        named = own
+    if not _is_file(repo / named):
+        return None
+    folder = str(own.parent)
+    return folder if folder == "." else f"./{folder}"
+
+
 def _test_path(path: str, layout: str) -> str | None:
     """Where a module maps by the template.
 
@@ -996,6 +1024,8 @@ def _test_path(path: str, layout: str) -> str | None:
         return None
     if path.endswith(TS_SUFFIX) != layout.endswith(TS_SUFFIX):
         return None
+    if path.endswith(GO_SUFFIX) or layout.endswith(GO_SUFFIX):
+        return None  # `.go` is matched by `_go_target`, and a Go template takes no other file
     stem = Path(path).stem
     for prefix in ("retainer-", "retainer_"):
         stem = stem.removeprefix(prefix)
@@ -1105,6 +1135,11 @@ def _mirror_target(repo: Path, path: str, spec: Spec, limit: int) -> str | None:
     taken — the hook states that with a separate reason, so "no target" and "expensive" do not
     blur.
     """
+    if path.endswith(GO_SUFFIX):
+        # A Go test lives beside its code, not in a mirrored tree, so a mirror project's runner is
+        # not a Go one: the climb would hand a `.go` edit a directory of another language's tests,
+        # and its own package would be handed to a runner that cannot run it.
+        return None
     runnable = TS_RUNNABLE if path.endswith(TS_SUFFIX) else RUNNABLE_SUFFIX
     if _inside_tests(path, spec):
         return _own_target(repo, path, limit, runnable)

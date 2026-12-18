@@ -21,3 +21,7 @@ indent_size = 2
 
 [Makefile]
 indent_style = tab
+
+# gofmt indents with tabs, and go mod tidy writes go.mod blocks the same way.
+[{*.go,go.mod}]
+indent_style = tab

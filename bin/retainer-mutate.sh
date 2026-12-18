@@ -11,6 +11,9 @@
 # `test_layout` or `test_mirror`, and `test_command` (the test path is appended). The probe asks the
 # stop hook's own reader, so the two never disagree about one project. A project that declares none
 # of the three keeps the engine's layout: shell tests under tests/ that name the edited file, run by bash.
+# A `.go` edit is the exception: its target is its package directory (`./pkg`) whenever any `_test.go`
+# lives there — wider than the stop hook, which names it only for a `{stem}_test.go` twin under a Go
+# `test_layout` — run by `test_command`, or by `go test` when none is declared.
 # `mutate_paths` (a string or a one-line array, flat like the keys above) is what --scoped mutates.
 #
 # A green suite proves the code does not crash. That a test guards ANYTHING is proven only by mutation:
@@ -88,8 +91,10 @@ import ast
 import os
 import re
 import signal
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(os.environ["TARGET"]).resolve()
@@ -106,7 +111,10 @@ except ImportError:
     sys.exit(2)
 
 # Mutable extensions. Tests are excluded: mutating a test checks the test of the test, not the strength of a check.
-SUFFIXES = (".py", ".sh", ".ts")
+GO = ".go"
+SUFFIXES = (".py", ".sh", ".ts", GO)
+# Suffixes whose comments are `//` lines and `/* … */` blocks.
+C_STYLE = (".ts", GO)
 SKIP_DIRS = ("tests/", "presets/")
 
 # Semantic operators: one edit = one mutation. The regex looks for the FIRST occurrence in a line — the goal is not to
@@ -144,7 +152,13 @@ POISON = {
     ".py": 'raise SystemExit("mutate-poison")',
     ".sh": '{ echo mutate-poison >&2; exit 97; }',
     ".ts": 'throw new Error("mutate-poison");',
+    # Go goes IN FRONT of the line, not in its place: a replaced `if err != nil {` loses its brace,
+    # a replaced `return x + 1` leaves x unused, and neither would build.
+    GO: 'panic("mutate-poison");',
 }
+# A Go line opening with `}` or a `case`/`default` clause: a poison in front of it would close the
+# block above and measure that block, not this line. Such a line is not poisoned.
+GO_UNPOISONABLE = re.compile(r"^\s*(\}|case\b|default\b)")
 COMMENTS = re.compile(r"^\s*(#|\"\"\"|'''|$)")
 # A `.ts` line comment. Block comments are judged per file by `ts_block_comments`: a line inside
 # `/* … */` need not start with anything. `#` opens a private field there, not a comment.
@@ -162,10 +176,12 @@ def refuse(what):
 CFG = hook._cfg_text(ROOT)
 DECLARES_TESTS = any(hook._cfg_line(CFG, key) is not None
                      for key in ("test_layout", "test_mirror", "test_command"))
-RUNNER = hook._command(ROOT, "test_command")
-if RUNNER is None:
+DECLARED_RUNNER = hook._command(ROOT, "test_command")
+if DECLARED_RUNNER is None:
     refuse("test_command")
-RUNNER = RUNNER or ["bash"]
+RUNNER = DECLARED_RUNNER or ["bash"]
+# Undeclared, bash cannot run a Go package: Go's own runner takes its place.
+GO_RUNNER = DECLARED_RUNNER or ["go", "test"]
 
 
 def mutate_paths():
@@ -202,7 +218,7 @@ def run(cmd, cwd=None):
 
 def changed_lines():
     """{file: {line number: text}} from the added lines of the diff against the base."""
-    out = run(["git", "diff", "--unified=0", BASE, "--", "*.py", "*.sh", "*.ts"])
+    out = run(["git", "diff", "--unified=0", BASE, "--", "*.py", "*.sh", "*.ts", "*.go"])
     if out.returncode != 0:
         print("✗ git diff against %s failed — nothing to mutate" % BASE)
         sys.exit(2)
@@ -223,7 +239,7 @@ def changed_lines():
     # A new file not yet added to the index is not visible in `git diff` at all. For the task it is the same
     # edit, and without it the probe on a fresh tool would say "nothing to mutate" — green for the
     # wrong reason. Ignored files are excluded by --exclude-standard.
-    fresh = run(["git", "ls-files", "--others", "--exclude-standard", "*.py", "*.sh", "*.ts"])
+    fresh = run(["git", "ls-files", "--others", "--exclude-standard", "*.py", "*.sh", "*.ts", "*.go"])
     for rel in fresh.stdout.splitlines():
         rel = rel.strip()
         if not rel or rel in files:
@@ -322,12 +338,24 @@ def ts_block_comments(text):
     return spans
 
 
+def go_package(rel):
+    """`./<dir>` (`.` at the root) of the package holding `rel`; None — no `_test.go` beside it."""
+    folder = Path(rel).parent
+    if not any((ROOT / folder).glob("*_test.go")):
+        return None
+    return "." if folder == Path(".") else "./" + folder.as_posix()
+
+
 def target_tests(rel):
     """Target tests — DYNAMICALLY: those that mention this path or its basename.
 
     A project that declared its test settings gets the stop hook's matching instead, without the
-    tests every edit pulls in (those that read the whole tree).
+    tests every edit pulls in (those that read the whole tree). A Go file gets its package: Go
+    compiles and tests a package, never one file of it.
     """
+    if rel.endswith(GO):
+        package = go_package(rel)
+        return [package] if package else []
     if DECLARES_TESTS:
         found, _ = hook._targets(ROOT, [rel])
         return sorted(set(found) - set(hook._crosscut(ROOT)))
@@ -344,7 +372,7 @@ def target_tests(rel):
 timed_out = []
 
 
-def run_test(test):
+def run_test(test, runner):
     """Runs one target test on the tree as it lies: "pass", "fail", "timeout" or "missing".
 
     Only the exit code is the verdict, so the output is discarded: a poisoned line makes bash
@@ -357,7 +385,7 @@ def run_test(test):
     second, and a mutant written and restored within one second leaves its own bytecode behind for
     the next run to load.
     """
-    argv = RUNNER + [test]
+    argv = runner + [test]
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
     try:
         proc = subprocess.Popen(argv, cwd=str(ROOT), stdin=subprocess.DEVNULL,
@@ -374,14 +402,14 @@ def run_test(test):
     return "pass" if code == 0 else "fail"
 
 
-def tests_pass(tests, where):
+def tests_pass(tests, where, runner):
     """True — all target tests are green (the mutant SURVIVED).
 
     A test past its time limit did not come back green: the mutant counts as killed, and `where`
     is named in the timeout list.
     """
     for test in tests:
-        verdict = run_test(test)
+        verdict = run_test(test, runner)
         if verdict == "timeout":
             timed_out.append("%s (%s, over %d s)" % (where, test, TEST_TIMEOUT))
         if verdict != "pass":
@@ -389,16 +417,24 @@ def tests_pass(tests, where):
     return True
 
 
-def baseline(tests):
+def baseline(tests, runner):
     """None when every target test passes on the unmutated tree, else why one does not.
 
     A test that fails or hangs on the original code would count every mutant as killed.
     """
     for test in tests:
-        verdict = run_test(test)
+        verdict = run_test(test, runner)
         if verdict != "pass":
             return "%s gives %s on the unmutated tree" % (test, verdict)
     return None
+
+
+def builds(rel, package):
+    """True — the mutant compiles: a Go package and its tests build; other suffixes always do."""
+    if not rel.endswith(GO):
+        return True
+    with tempfile.TemporaryDirectory() as scratch:
+        return run(["go", "test", "-c", "-o", str(Path(scratch) / "probe.test"), package]).returncode == 0
 
 
 def apply_line(path, lineno, text):
@@ -417,8 +453,10 @@ if SCOPED:
         sys.exit(3)
 skipped_dirs = []
 no_test = []
+no_go = []
 unmeasured = []
 not_mutable = []
+not_compiled = []
 survivors = []
 killed = 0
 budget = MAXN
@@ -439,27 +477,32 @@ for rel, lines in sorted(changes.items()):
     if not path.is_file():
         continue
     tests = target_tests(rel)
-    if rel in tests:
+    if rel in tests or rel.endswith("_test" + GO):
         skipped_dirs.append(rel)
         continue
     if not tests:
         no_test.append(rel)
         continue
-    broken = baseline(tests)
+    if suffix == GO and shutil.which("go") is None:
+        no_go.append(rel)
+        continue
+    runner = GO_RUNNER if suffix == GO else RUNNER
+    broken = baseline(tests, runner)
     if broken:
         unmeasured.append("%s (%s)" % (rel, broken))
         continue
     original = path.read_text(encoding="utf-8")
     docs = docstring_lines(original) if suffix == ".py" else heredoc_docstrings(original)
-    blocks = ts_block_comments(original) if suffix == ".ts" else set()
+    blocks = ts_block_comments(original) if suffix in C_STYLE else set()
     file_killed = 0
     file_alive = 0
+    file_unbuilt = 0
     try:
         for lineno, text in sorted(lines.items()):
             if lineno in docs:
                 not_mutable.append("%s:%d (docstring — documentation, not behavior)" % (rel, lineno))
                 continue
-            if lineno in blocks or (TS_COMMENTS if suffix == ".ts" else COMMENTS).match(text):
+            if lineno in blocks or (TS_COMMENTS if suffix in C_STYLE else COMMENTS).match(text):
                 not_mutable.append("%s:%d (comment or empty line)" % (rel, lineno))
                 continue
             candidates = mutants_for(text, suffix)
@@ -469,13 +512,23 @@ for rel, lines in sorted(changes.items()):
             if budget <= 0:
                 truncated = True
                 break
-            # 1) poisoning: is the line executed at all
-            indent = re.match(r"^\s*", text).group(0)
-            apply_line(path, lineno, indent + POISON[suffix])
-            reachable = not tests_pass(tests, "%s:%d poisoned line" % (rel, lineno))
-            path.write_text(original, encoding="utf-8")
-            budget -= 1
-            if not reachable:
+            # 1) poisoning: is the line executed at all. None — not measured: the line takes no
+            # poison, or its poisoned copy does not build (a top-level `const`).
+            reachable = None
+            if not (suffix == GO and GO_UNPOISONABLE.match(text)):
+                indent = re.match(r"^\s*", text).group(0)
+                poisoned = indent + POISON[suffix]
+                if suffix == GO:
+                    poisoned += " " + text.lstrip()
+                apply_line(path, lineno, poisoned)
+                if builds(rel, tests[0]):
+                    reachable = not tests_pass(tests, "%s:%d poisoned line" % (rel, lineno), runner)
+                else:
+                    not_compiled.append("%s:%d poisoned line" % (rel, lineno))
+                    file_unbuilt += 1
+                path.write_text(original, encoding="utf-8")
+                budget -= 1
+            if reachable is False:
                 survivors.append((rel, lineno, "the line is not executed by the tests",
                                   "UNREACHABLE CODE: do not add a test, remove the branch"))
                 file_alive += 1
@@ -486,10 +539,18 @@ for rel, lines in sorted(changes.items()):
                     truncated = True
                     break
                 apply_line(path, lineno, mutated)
-                alive = tests_pass(tests, "%s:%d %s" % (rel, lineno, name))
+                built = builds(rel, tests[0])
+                alive = built and tests_pass(tests, "%s:%d %s" % (rel, lineno, name), runner)
                 path.write_text(original, encoding="utf-8")
                 budget -= 1
-                if alive:
+                if not built:
+                    not_compiled.append("%s:%d %s" % (rel, lineno, name))
+                    file_unbuilt += 1
+                elif alive and reachable is None:
+                    survivors.append((rel, lineno, name,
+                                      "RESULT NOT CHECKED: whether the line runs was not measured"))
+                    file_alive += 1
+                elif alive:
                     survivors.append((rel, lineno, name,
                                       "WEAK TEST: the line runs, its result is not checked"))
                     file_alive += 1
@@ -501,12 +562,17 @@ for rel, lines in sorted(changes.items()):
             path.write_text(original, encoding="utf-8")
             print("  ⚠ %s restored after mutation (check git diff)" % rel)
     # What exactly was mutated and WITH WHAT it was checked — otherwise "killed N" does not say which edit it relates to.
-    print("  · %s: killed %d, survived %d (target tests: %s)"
-          % (rel, file_killed, file_alive, ", ".join(tests)))
+    unbuilt = ", not compiled %d" % file_unbuilt if file_unbuilt else ""
+    print("  · %s: killed %d, survived %d%s (target tests: %s)"
+          % (rel, file_killed, file_alive, unbuilt, ", ".join(tests)))
 
 if not_mutable:
     print("  · unmutable edits (named, not skipped silently):")
     for row in not_mutable:
+        print("      %s" % row)
+if not_compiled:
+    print("  · not compiled — neither killed nor survived: a build failure says nothing about the tests:")
+    for row in not_compiled:
         print("      %s" % row)
 if timed_out:
     print("  · killed by timeout (a target test did not finish in its limit; a poisoned line"
@@ -518,6 +584,10 @@ if skipped_dirs:
 if no_test:
     print("  ⚠ edits without a target test — nothing to mutate with, the check was not run:")
     for row in no_test:
+        print("      %s" % row)
+if no_go:
+    print("  ⚠ not measured — go is not on PATH, no Go mutant can be built:")
+    for row in no_go:
         print("      %s" % row)
 if unmeasured:
     print("  ⚠ not measured — a target test does not pass on the unmutated tree, so no mutant"

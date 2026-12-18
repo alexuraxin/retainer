@@ -46,8 +46,8 @@ rest of the rules the core names here.
         or `in-progress` declares — fix it now and declare it the same way. Which carrier HOLDS
         that declaration depends on the file: the scope check reads module-level names in `.py` and
         `.sh` files outside `tests/` and `presets/`, code under `docs/` included, and names the
-        excluded ones it skipped; a new `.ts` file is scope whole, while in a changed one only a
-        column-0 `class X` or `UPPER = ...` is read. A widening by document, preset, skeleton or test is held by the
+        excluded ones it skipped; a new `.ts` or `.go` file is scope whole, while in a changed one
+        only a column-0 `class X` or `UPPER = ...` is read. A widening by document, preset, skeleton or test is held by the
         merge gate role alone. A file another working task declares is not
         this way even when your diff already touches it — that is the next one.
      4. a different subject, in a file declared by a task labelled `ready` or `in-progress` — a

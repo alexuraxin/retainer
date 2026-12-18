@@ -130,7 +130,7 @@ the gate and the merge lock run the version the hooks run.
 </details>
 
 ### 4a. With a tracker — Gitea or GitLab
-**New:** `<clone>/bin/retainer-new.sh <name>` — a scaffold with full strictness out of the box (gate, guard config, CI, AGENTS.md, the task skeleton `.gitea/ISSUE_TEMPLATE/task.md`). Add `--node` for a TypeScript project on Node.js ≥ 22.18: biome format and lint, `tsc` strict, `node --test` with coverage 100%, npm with a lock file.
+**New:** `<clone>/bin/retainer-new.sh <name>` — a scaffold with full strictness out of the box (gate, guard config, CI, AGENTS.md, the task skeleton `.gitea/ISSUE_TEMPLATE/task.md`). Add `--node` for a TypeScript project on Node.js ≥ 22.18: biome format and lint, `tsc` strict, `node --test` with coverage 100%, npm with a lock file. Add `--go` for a Go module: gofmt, `go vet`, staticcheck pinned in go.mod, `go mod verify` and `go mod tidy -diff`, `go test` with coverage 100% of statements (Go counts no branches).
 
 **Existing:** put in `.retainer/config.toml` + `.retainer/PROJECT.md`, then CI (template `<clone>/presets/ci/gitea-actions.gate.yml.template` → `.gitea/workflows/gate.yml`) and only after it `<clone>/bin/setup-repo.sh <owner/repo> --protect` <!-- retainer:allow-link: the paths are CREATED by this instruction, they do not exist in the engine itself -->
 

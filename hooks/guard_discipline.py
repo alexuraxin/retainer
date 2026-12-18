@@ -471,12 +471,15 @@ DANGEROUS_CMD = tuple(
 # par with the
 # local one: a package does not stop being a code dependency because of where it is installed.
 #
-# The registry is CLOSED and filled by fact: here the managers present in the stack. `cargo`,
-# `gem`,
-# `bundle`, `yarn`, `pnpm`, `go get` and others are added by a line on the day the form was met
-# live — together with its own case. An entry "for the future" guards nothing, and drags a tail of
-# case,
-# ratchet corpus lines and registry-reconciliation lines behind it at once.
+# The registry is CLOSED and filled by fact: here the managers of the stacks the scaffold builds
+# (Python, Node, Go). `cargo`, `gem`, `bundle`, `yarn`, `pnpm` and others are added by a line on
+# the day the form was met live — together with its own case. An entry "for the future" guards
+# nothing, and drags a tail of case, ratchet corpus lines and registry-reconciliation lines behind
+# it at once.
+#
+# Go adds a dependency in a second way the registry does not judge: an `import` in the code plus
+# `go mod tidy` (or `go mod edit -require`). Tidy both restores and adds, so judging it would block
+# the restore form too; the new `require` line shows in the diff of `go.mod`, which is protected.
 #
 # A path prefix before the manager name must be parsed: `.venv/bin/pip install X` is a working
 # form, and a rule that knows only the bare name would block the textbook form and pass the one
@@ -493,8 +496,17 @@ _DEPENDENCY_ADD = tuple(
         _join(_CMD_POS, _DEP_PATH, r"(?P<mgr>npm\s+(?:i|install|add))\b"),
         _join(_CMD_POS, _DEP_PATH, r"(?P<mgr>(?:pip[\d.]*|uv\s+pip)\s+install)\b"),
         _join(_CMD_POS, _DEP_PATH, r"(?P<mgr>python[\d.]*\s+-m\s+pip\s+install)\b"),
+        _join(_CMD_POS, _DEP_PATH, r"(?P<mgr>go\s+get)\b"),
+        _join(_CMD_POS, _DEP_PATH, r"(?P<mgr>go\s+install)\b"),
     )
 )
+# `go install <pkg>` with no `@<version>` builds what go.mod already pins; only a versioned
+# target brings code the project has not declared. The trade is named aloud: a go flag value is
+# not in the flag list, so `-ldflags '-X a=b@c'` reads as a versioned target, and the
+# pseudo-packages of `go get -u all` and `go get tool` read as packages — both refuse in the safe
+# direction.
+_DEP_VERSIONED_ONLY = re.compile(r"go\s+install")
+_DEP_VERSION_MARK = "@"
 # Flags that take the NEXT word, whose value is never a package: a manifest and an index address.
 # The list is incomplete by construction, so it alone does not judge: what remains is filtered out
 # by the
@@ -1966,8 +1978,9 @@ _MSG_DEPENDENCY = (
     "A new dependency is the owner's decision, not the agent's: it must then be maintained,\n"
     "updated and explained to an external reviewer. Show what it gives and what\n"
     "replaces it without it (stdlib, an already installed dependency, ten lines of your own).\n"
-    "Language package managers are judged: pip, poetry, uv, npm. Restoring\n"
-    "the declared (npm ci, pip install -r, poetry install, uv sync) is not touched by the rule.\n"
+    "Language package managers are judged: pip, poetry, uv, npm, go get,\n"
+    "go install <pkg>@<version>. Restoring the declared (npm ci, pip install -r,\n"
+    "poetry install, uv sync, go mod download, go mod tidy) is not touched by the rule.\n"
     "The owner installs, or their key."
 )
 _HEAD_DEPENDENCY = "⛔ NEW DEPENDENCY IN THE PROJECT"
@@ -1990,14 +2003,17 @@ def _dependency_positional(tail: str) -> list[str]:
     return words
 
 
-def _dependency_names_package(tail: str) -> bool:
+def _dependency_names_package(tail: str, mgr: str) -> bool:
     """A PACKAGE is named, not a manifest, own project or bootstrap of the manager itself.
 
     ALL positional words are judged, not the first: `pip install wheel requests` installs both. A
     manifest
     next to a package does not lift the rule: `pip install -c c.txt requests` installs `requests`.
     """
-    return any(word not in _DEP_BOOTSTRAP for word in _dependency_positional(tail))
+    words = _dependency_positional(tail)
+    if _DEP_VERSIONED_ONLY.fullmatch(mgr):
+        words = [word for word in words if _DEP_VERSION_MARK in word]
+    return any(word not in _DEP_BOOTSTRAP for word in words)
 
 
 def _dependency_in_view(view: str) -> str | None:
@@ -2014,8 +2030,9 @@ def _dependency_in_view(view: str) -> str | None:
             # and its words
             # are not a package of this one.
             tail = _DEP_SEGMENT_END.split(view[found.end() :], 1)[0]
-            if _dependency_names_package(tail):
-                return found.group("mgr").strip()
+            mgr = found.group("mgr").strip()
+            if _dependency_names_package(tail, mgr):
+                return mgr
     return None
 
 

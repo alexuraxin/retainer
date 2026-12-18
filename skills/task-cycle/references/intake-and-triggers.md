@@ -48,8 +48,8 @@ config, including when the component is born mid-work out of a review finding. I
 explicitly; a paragraph about complexity written into the plan in your own words is not a call.
 
 This trigger is enforced not by memory but by the `complexity_trace` gate step: a new code file
-(`.py`, `.sh`, `.ts`) without the line `# complexity: keep, step <1-7> — <what breaks without the component>`
-(`//` instead of `#` in `.ts`) reddens the gate.
+(`.py`, `.sh`, `.ts`, `.go`) without the line `# complexity: keep, step <1-7> — <what breaks without the component>`
+(`//` instead of `#` in `.ts` and `.go`) reddens the gate.
 
 **Other triggers have no machine, or a weaker one — and this must be known by name, not in
 general.** The by-work advisor knows exactly the kinds of work listed in its table (for example, a

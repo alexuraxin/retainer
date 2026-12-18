@@ -1,6 +1,6 @@
 ---
 name: retrofit
-description: "Bring an existing project up to the retainer kit with a phased ratchet (WPS/mypy on Python, tsc/biome on TypeScript) when a strict gate yields a flood of violations. Deferred items go into the RATCHET journal. Trigger words (RU+EN): ретрофит, вал нарушений, ратчет, подключить к коробке / retrofit, flood of violations, ratchet, adopt into the kit."
+description: "Bring an existing project up to the retainer kit with a phased ratchet (WPS/mypy on Python, tsc/biome on TypeScript, staticcheck groups and go vet on Go) when a strict gate yields a flood of violations. Deferred items go into the RATCHET journal. Trigger words (RU+EN): ретрофит, вал нарушений, ратчет, подключить к коробке / retrofit, flood of violations, ratchet, adopt into the kit."
 disable-model-invocation: true
 ---
 
@@ -137,6 +137,79 @@ is itself a flood is taken by `strict`'s member flags: `strictNullChecks` first 
 `noImplicitAny` last (annotations) — the mypy order of step 3. A biome rule that is a PERMANENT
 exception for some files goes into `overrides` with a rationale, as `WPS421` does on Python. Every
 deferred flag or rule is a line in the RATCHET journal (step 4).
+
+## A Go project
+
+The same moves on a project with `go.mod`. The target is the Go box that `retainer new --go` lays down:
+`presets/go/gate.sh.template`, `presets/go/go.mod.template` (its `tool` line for staticcheck and the
+`require` that pins its version), `presets/go/renovate.json.template` and the CI job
+`presets/ci/gitea-actions.gate-go.yml.template`. One module per project: the gate's `./...` skips a
+nested module (a subdirectory with its own `go.mod`), while `gofmt -l .` still lists its files.
+
+### Step 0 — measure
+
+```bash
+git clone <project> <throwaway dir> && cd <throwaway dir>   # the pin edits go.mod: the project stays untouched
+go get -tool honnef.co/go/tools/cmd/staticcheck@<the version presets/go/go.mod.template requires>
+go mod vendor              # only when the project keeps vendor/: the pin makes it inconsistent
+bin/blast-radius.sh        # from the clone's root; code-directory arguments are not used on Go
+```
+The stack is picked by `go.mod` when there is no `package.json` + `tsconfig.json`. The counters: `gofmt`
+(files `gofmt -l` lists, minus what the go tool skips), `go vet` (located findings), `staticcheck`
+(located findings, run only as `go tool staticcheck`). An existing project does not pin staticcheck, and
+without the pin its row reads `not installed, not counted` and the verdict is `none`: hence the pin
+first, in a clone of the committed tree, which is deleted after. The guard judges `go get` as a new
+dependency: the owner runs the pin. The pin raises the `go` line to the one staticcheck needs and lifts
+the shared dependencies; adoption makes the same raise, so the count is the one the gate will give, and a
+deprecation that exists only in a raised dependency is counted on purpose. A module that does not build,
+in its own code or in a package it imports, gets the verdict `none — does not build`: fix the build
+first, there is nothing to ratchet. The thresholds are the Python ones: few (≤ ~40) → fix at once, a
+flood → the phases below.
+
+### Step 1 — adopt the cheap NOW
+
+`gofmt -l . | grep -vE '(^|/)(vendor|testdata)/' | xargs -r gofmt -w` (mechanical: one commit takes the
+whole format count; `go fmt ./...` would miss a package built only on another platform) · `go mod tidy` ·
+the staticcheck pin of step 0 made again in the project (the owner runs it), with `go mod vendor` after
+it when the project vendors · the Go gate (`presets/go/gate.sh.template` → `scripts/gate.sh`) ·
+`renovate.json` from the box · the gate-go CI job · git hooks · the `[rigor]` regulators. Places where
+the box does not fit legacy as is:
+- **The pin can raise the `go` line past the project's.** Below Go 1.22 that changes loop variables to one
+  per iteration: a language migration, not a ratchet phase — take it as its own commit with the tests green.
+- **The `extras` step runs `go mod verify` and `go mod tidy -diff`.** An untidy `go.mod` is red until the
+  `go mod tidy` above lands.
+- **The `lint` step's `gofmt -l .` lists `vendor/` and `testdata/` files too**, which the go tool and
+  blast-radius skip and the format command above leaves alone. A project that keeps unformatted Go there
+  (vendored code, malformed parser inputs) narrows that line in its gate to leave those two out.
+- **The `tests` step demands 100 % statement coverage** (`COVERAGE_FLOOR=100` in `scripts/gate.sh`), and a
+  package with no `_test.go` file counts at 0 %. On legacy it starts at the measured total, with a RATCHET
+  line raised as tests land.
+
+⛔ On the Go box the guard holds `go.mod`, `go.sum` and `scripts/gate.sh` — the files the steps above and
+the phases below edit: the owner applies those edits by a key in the terminal.
+
+### Step 2 — staticcheck groups and vet analyzers by phases
+
+The box ships no `staticcheck.conf`: staticcheck runs its defaults (the `SA`, `S`, `ST` and `U` groups,
+minus the checks staticcheck marks non-default: a few `ST` ones and `SA9003`, an empty branch). A
+retrofit adds `staticcheck.conf` at the module root with only the current phase's groups, and adds that
+file to the project's `protected` list in the same key edit — it is the ratchet's lever. A pattern stays
+in its group: `S*` selects `S1…` checks, not `SA` or `ST`.
+
+| Phase | `staticcheck.conf` `checks` | `go vet` | Why in this order |
+|---|---|---|---|
+| 1 | `["SA*", "-SA9003"]` | every analyzer | defects: misused APIs, deprecated calls, values never used, a wrong format verb |
+| 2 | `["SA*", "-SA9003", "S*", "U*"]` | — | simplifications and unused code: correct but loud on legacy |
+| 3 | `["inherit"]` plus the permanent exceptions, or the file deleted when there are none: the box's defaults add `ST` | — | style last; an explicit `ST*`, like a bare `SA*`, would also turn on checks the defaults leave off |
+
+Each phase: turn it on, fix, **a green gate**, a commit, the next phase — the Python rhythm. A vet analyzer
+that is itself a flood in phase 1 is deferred as `-<name>=false` on the gate's `go vet ./...` line (for
+example `go vet -composites=false ./...`), with a RATCHET line, and comes back before phase 2 opens. A
+staticcheck check that is a PERMANENT exception for some code takes a `//lint:ignore <check> <reason>`
+line there, as `WPS421` does on Python; a check off for the whole project is a `-<check>` entry in
+`checks` with its RATCHET line, kept after phase 3 as `["inherit", "-<check>"]`. The coverage floor rises
+alongside the phases, by steps, and reaches 100 after phase 3. Every deferred group, analyzer or coverage
+step is a line in the RATCHET journal (step 4).
 
 ## The invariant
 

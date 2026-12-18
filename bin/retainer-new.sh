@@ -2,9 +2,10 @@
 # retainer new — creates a project with FULL discipline out of the box (ADR-0002).
 # Flat layout (code at the repo root). The first commit passes the full strict gate.
 #
-#   retainer-new.sh <name> [--node | --django] [--no-install] [--path DIR]
+#   retainer-new.sh <name> [--node | --go | --django] [--no-install] [--path DIR]
 #
 # --node        a TypeScript project on Node.js (presets/node) instead of the Python one
+# --go          a Go module (presets/go) instead of the Python one
 # --django      add the preset's Django module (stub: marker in config, install later)
 # --no-install  no dependency install / no gate run (files + commit only)
 # --path DIR    parent directory (default $PWD)
@@ -13,7 +14,7 @@
 # RETAINER_RUNNER CI runner (default self-hosted)
 set -euo pipefail
 
-usage(){ echo "usage: retainer-new.sh <name> [--node | --django] [--no-install] [--path DIR]" >&2; exit 2; }
+usage(){ echo "usage: retainer-new.sh <name> [--node | --go | --django] [--no-install] [--path DIR]" >&2; exit 2; }
 NAME="${1:-}"
 [ -z "$NAME" ] && usage
 shift
@@ -21,15 +22,16 @@ shift
 STACK=python; DJANGO=0; INSTALL=1; PARENT="$PWD"
 while [ $# -gt 0 ]; do
   case "$1" in
-    --node)       STACK=node; shift ;;
+    # A second stack flag is refused: otherwise the last one would silently win.
+    --node|--go)  [ "$STACK" = python ] || usage; STACK="${1#--}"; shift ;;
     --django)     DJANGO=1; shift ;;
     --no-install) INSTALL=0; shift ;;
     --path)       PARENT="${2:?}"; shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
-# Django is a module of the Python stack: a Node project with it would get a marker nothing reads.
-[ "$STACK" = node ] && [ "$DJANGO" = 1 ] && usage
+# Django is a module of the Python stack: another stack with it would get a marker nothing reads.
+[ "$STACK" != python ] && [ "$DJANGO" = 1 ] && usage
 
 case "$NAME" in
   *[!a-zA-Z0-9_-]*|[!a-zA-Z]*) echo "project name: letters/digits/-/_ , starts with a letter" >&2; exit 2 ;;
@@ -54,6 +56,19 @@ if [ "$STACK" = node ]; then
   # npm refuses a package name with capitals; the project directory keeps the name as given.
   NPM_NAME="$(printf '%s' "$NAME" | tr '[:upper:]' '[:lower:]')"
   echo "▶ creating $DEST (TypeScript on Node.js, package: $NPM_NAME)"
+elif [ "$STACK" = go ]; then
+  # One package at the root, its test beside it: the Go norm. The package name is the project name in
+  # lower case; the module path is the bare project name, renamed to a host path when published.
+  CODE_DIR="."; TEST_DIR="."
+  GO_PKG="$(printf '%s' "$PKG" | tr '[:upper:]' '[:lower:]')"
+  # A keyword is no package name; `main` asks for a func main; a `_test` suffix names an external
+  # test package.
+  case "$GO_PKG" in
+    break|case|chan|const|continue|default|defer|else|fallthrough|for|func|go|goto|if|import|\
+    interface|map|package|range|return|select|struct|switch|type|var|main|*_test)
+      echo "project name: $GO_PKG cannot be a Go package name" >&2; exit 2 ;;
+  esac
+  echo "▶ creating $DEST (Go module: $NAME, package: $GO_PKG)"
 else
   CODE_DIR="$PKG"; TEST_DIR=tests
   echo "▶ creating $DEST (package: $PKG, django: $DJANGO)"
@@ -85,7 +100,10 @@ if [ "$STACK" = python ]; then
   cp "$PRESETS/python/gate.sh.template"              scripts/gate.sh
   # coverage scope on the package (otherwise --cov measures everything)
   printf '\n[tool.coverage.run]\nsource = ["%s"]\n' "$PKG" >> pyproject.toml
-else
+elif [ "$STACK" = go ]; then
+  sed "s/__MODULE__/$NAME/g" "$PRESETS/go/go.mod.template" > go.mod
+  cp "$PRESETS/go/gate.sh.template"                  scripts/gate.sh
+elif [ "$STACK" = node ]; then
   sed "s/__NAME__/$NPM_NAME/g" "$PRESETS/node/package.json.template" > package.json
   cp "$PRESETS/node/tsconfig.json.template"          tsconfig.json
   # Biome formats by .editorconfig, so the editor and the gate share one set of numbers.
@@ -101,6 +119,7 @@ sed "s/<PROJECT>/$NAME/g" "$PRESETS/PROJECT.md.template" > .retainer/PROJECT.md
 # CI — flat gate from scratch
 GATE_CI=gitea-actions.gate.yml.template
 [ "$STACK" = node ] && GATE_CI=gitea-actions.gate-node.yml.template
+[ "$STACK" = go ] && GATE_CI=gitea-actions.gate-go.yml.template
 sed "s/__RUNNER__/$RUNNER/g" "$PRESETS/ci/$GATE_CI" > .gitea/workflows/gate.yml
 # The merge lock publishes the verdict the gated merge path and branch protection wait for; without it
 # nothing in the project writes that status. Same runner as the gate.
@@ -148,6 +167,8 @@ fi
 # ── .retainer/config.toml (FLAT layout, full protected) ──────────────
 if [ "$STACK" = node ]; then
   TEST_LAYOUT="test/{stem}.test.ts"; TEST_COMMAND="node --test"
+elif [ "$STACK" = go ]; then
+  TEST_LAYOUT="{stem}_test.go"; TEST_COMMAND="go test"
 else
   TEST_LAYOUT="tests/test_{stem}.py"; TEST_COMMAND=".venv/bin/pytest -q"
 fi
@@ -244,6 +265,16 @@ if [ "$STACK" = node ]; then
     }
   ' .retainer/config.toml > .retainer/config.toml.next
   mv .retainer/config.toml.next .retainer/config.toml
+elif [ "$STACK" = go ]; then
+  awk '
+    /^  "(pyproject\.toml|conftest\.py|\.yamllint\.yml|setup\.cfg|\.importlinter|requirements-dev\.txt)",$/ { next }
+    { print }
+    /^  "scripts\/secret-scan\.sh",$/ {
+      print "  \"go.mod\","
+      print "  \"go.sum\","
+    }
+  ' .retainer/config.toml > .retainer/config.toml.next
+  mv .retainer/config.toml.next .retainer/config.toml
 fi
 [ "$DJANGO" = "1" ] && printf '\n# django module enabled at scaffold — install django-stubs/pytest-django/django-zeal later.\ndjango = true\n' >> .retainer/config.toml
 
@@ -294,6 +325,26 @@ set -euo pipefail
 .venv/bin/ruff format --check $PKG tests
 .venv/bin/ruff check $PKG tests
 .venv/bin/codespell $PKG tests
+EOF
+elif [ "$STACK" = go ]; then
+cat > .githooks/pre-commit <<'EOF'
+#!/usr/bin/env bash
+# pre-commit: gofmt on the STAGED .go files (seconds) so new code is born formatted at COMMIT. vet,
+# staticcheck and tests run on pre-push/CI.
+# No gofmt on PATH → soft skip: the guarantee comes from pre-push/CI, not this hook.
+set -euo pipefail
+# A hook gets a short PATH: the usual install places are added.
+PATH="$PATH:/opt/homebrew/bin:/usr/local/go/bin:/usr/local/bin"
+command -v gofmt >/dev/null 2>&1 || { echo "▶ pre-commit: no gofmt — skipped (gate on pre-push/CI)"; exit 0; }
+set --
+while IFS= read -r -d '' f; do set -- "$@" "$f"; done < <(git diff --cached --name-only --diff-filter=ACMR -z -- '*.go')
+# gofmt with no file argument reads stdin instead: with no staged Go file it is not called.
+[ "$#" -gt 0 ] || exit 0
+unformatted="$(gofmt -l "$@")"
+[ -z "$unformatted" ] && exit 0
+echo "✗ pre-commit: not gofmt-formatted (run gofmt -w on them):"
+printf '%s\n' "$unformatted" | sed 's/^/    /'
+exit 1
 EOF
 else
 cat > .githooks/pre-commit <<'EOF'
@@ -377,6 +428,27 @@ test("the module loads and its health check answers true", () => {
     assert.equal(healthcheck(), true);
 });
 EOF
+elif [ "$STACK" = go ]; then
+cat > healthcheck.go <<EOF
+// Package $GO_PKG is the root package of $NAME.
+package $GO_PKG
+
+// Healthcheck reports true: a service check that the package builds.
+func Healthcheck() bool {
+	return true
+}
+EOF
+cat > healthcheck_test.go <<EOF
+package $GO_PKG
+
+import "testing"
+
+func TestHealthcheck(t *testing.T) {
+	if !Healthcheck() {
+		t.Fatal("the health check answered false")
+	}
+}
+EOF
 else
 printf '"""Package %s."""\n' "$PKG" > "$PKG/__init__.py"
 cat > "$PKG/core.py" <<EOF
@@ -407,6 +479,10 @@ node_modules/
 coverage/
 *.tsbuildinfo
 EOF
+elif [ "$STACK" = go ]; then
+cat > .gitignore <<'EOF'
+coverage.out
+EOF
 else
 cat > .gitignore <<'EOF'
 .venv/
@@ -432,6 +508,19 @@ A TypeScript project on Node.js under retainer discipline (full strictness out o
 \`\`\`
 npm ci                        # Node.js >= 22.18; installs exactly what package-lock.json names
 bash scripts/gate.sh          # full gate: guard · biome format+lint · tsc strict · npm ls · node --test, coverage 100%
+\`\`\`
+Cycle: issue → branch → plan → plan-checker → code → gate → code-reviewer → commit(#N) → PR → merge.
+EOF
+elif [ "$STACK" = go ]; then
+cat > README.md <<EOF
+# $NAME
+
+A Go module under retainer discipline (full strictness out of the box, ADR-0002).
+
+## Development
+\`\`\`
+go mod tidy                   # writes go.sum from go.mod (staticcheck is a tool line there)
+bash scripts/gate.sh          # full gate: guard · gofmt · go vet · staticcheck · go mod verify + tidy -diff · go test, coverage 100% of statements
 \`\`\`
 Cycle: issue → branch → plan → plan-checker → code → gate → code-reviewer → commit(#N) → PR → merge.
 EOF
@@ -461,6 +550,18 @@ if [ "$INSTALL" = "1" ] && [ "$STACK" = node ]; then
     echo "✗ gate red — fix the smoke module/config until green BEFORE committing" >&2
     exit 1
   fi
+elif [ "$INSTALL" = "1" ] && [ "$STACK" = go ]; then
+  echo "▶ go mod tidy (writes go.sum) + gate…"
+  PATH="$PATH:/opt/homebrew/bin:/usr/local/go/bin:/usr/local/bin"
+  command -v go >/dev/null 2>&1 || { echo "✗ go is not on PATH — install Go, or scaffold with --no-install" >&2; exit 1; }
+  # go.sum is born here from go.mod; a failed tidy stops before the commit.
+  go mod tidy || { echo "✗ go mod tidy failed — the project is left without a commit" >&2; exit 1; }
+  if bash scripts/gate.sh; then
+    echo "✓ gate green on the empty project"
+  else
+    echo "✗ gate red — fix the smoke package/config until green BEFORE committing" >&2
+    exit 1
+  fi
 elif [ "$INSTALL" = "1" ]; then
   echo "▶ venv + requirements-dev + gate…"
   python3.12 -m venv .venv 2>/dev/null || python3 -m venv .venv
@@ -475,6 +576,9 @@ else
   if [ "$STACK" = node ]; then
     echo "▶ skipping install/gate (--no-install). Run npm install once — it writes package-lock.json, which"
     echo "  npm ci and CI need — then the gate, before the next commit."
+  elif [ "$STACK" = go ]; then
+    echo "▶ skipping install/gate (--no-install). Run go mod tidy once — it writes go.sum, which"
+    echo "  go mod download and CI need — then the gate, before the next commit."
   else
     echo "▶ skipping install/gate (--no-install). Run the gate manually before committing."
   fi
@@ -486,6 +590,9 @@ git add -A
 if [ "$STACK" = node ]; then
   GATE_LINE="Full gate (guard probe · biome format+lint · tsc strict · npm ls ·
 node --test, coverage 100%), strict configs, tooling.md policy, git hooks, CI, guard."
+elif [ "$STACK" = go ]; then
+  GATE_LINE="Full gate (guard probe · gofmt · go vet · staticcheck · go mod verify + tidy -diff ·
+go test, coverage 100% of statements), strict configs, tooling.md policy, git hooks, CI, guard."
 else
   GATE_LINE="Full gate (guard probe · ruff · WPS · mypy strict · import-linter · codespell ·
 pytest, coverage 100%), strict configs, tooling.md policy, git hooks, CI, guard."

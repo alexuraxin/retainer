@@ -28,7 +28,7 @@ command -v python3 >/dev/null 2>&1 || {
 
 # "manifest -> lock" pairs. The registry is explicit: silent support of a format absent from the
 # list would mean a green summary where nothing was checked.
-MANIFESTS="pyproject.toml:uv.lock requirements.txt:requirements.lock package.json:package-lock.json"
+MANIFESTS="pyproject.toml:uv.lock requirements.txt:requirements.lock package.json:package-lock.json go.mod:go.sum"
 
 found=0
 dirty=0
@@ -72,6 +72,40 @@ if os.path.basename(os.environ["MANIFEST"]) == "package.json":
     tables = ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies")
     names = [key for table in tables for key in (data.get(table) or {})]
     print("\n".join(sorted({key for key in names if key.lower() not in lock})))
+    sys.exit(0)
+# go.mod names its modules in `require` lines, single or in a `( … )` block; `module`, `go`,
+# `toolchain` and `tool` lines are not packages. A module replaced by a local path has no go.sum
+# line by design; one replaced by another module is summed under the path of that module. go.sum is
+# matched by the module path in the first column, without the version: a stale version is the gate
+# step of `go mod tidy -diff`, not of this check.
+if os.path.basename(os.environ["MANIFEST"]) == "go.mod":
+    block = ""
+    required = set()
+    local = set()
+    moved = {}
+    for raw in manifest:
+        line = raw.split("//")[0].strip()
+        if line == ")":
+            block = ""
+            continue
+        verb, _, rest = line.partition(" ")
+        if rest.strip() == "(":
+            block = verb
+            continue
+        if block:
+            verb, rest = block, line
+        words = rest.split()
+        if verb == "require" and words:
+            required.add(words[0])
+        if verb == "replace" and "=>" in words[:-1]:
+            target = words[words.index("=>") + 1]
+            if target.startswith((".", "/")):
+                local.add(words[0])
+            else:
+                moved[words[0]] = target
+    summed = {row.split()[0] for row in lock.splitlines() if row.strip()}
+    wanted = {moved.get(m, m) for m in required - local}
+    print("\n".join(sorted(m for m in wanted if m.lower() not in summed)))
     sys.exit(0)
 for line in manifest:
     if SKIP.match(line) or "=" in line.split(":")[0] and "==" not in line:

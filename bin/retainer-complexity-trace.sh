@@ -21,8 +21,10 @@
 #     a shallow history (the earliest visible commit "adds" every file) there is no cutoff, and the output says so;
 #   * rename and move: detection is enabled explicitly, the R letter in the diff filter is not taken;
 #   * generated and foreign — migration dirs, environments, vendored trees, test and
-#     documentation dirs (by path SEGMENT, not prefix: managed projects keep tests in
-#     app/core/tests and search/tests, a prefix would not cover them);
+#     documentation dirs (by path SEGMENT, not prefix: a project may keep tests nested, as in
+#     pkg/sub/tests, and a prefix would not cover them);
+#   * a Go test (`_test.go`, kept beside its code) and a `.go` file with the toolchain's
+#     `// Code generated ... DO NOT EDIT.` header;
 #   * __init__.py WITHOUT code — only a docstring and imports: that is a package declaration, not a component, and
 #     demanding a decision line in it teaches skipping the step. Content is parsed by the standard
 #     library of the language the step runs in: a line-based heuristic of our own would part from the
@@ -82,8 +84,14 @@ import sys
 
 BASE = os.environ["BASE"]
 # The comment lead of each judged suffix: the marker is a comment line in its own file's syntax.
-LEADS = {".py": "#", ".sh": "#", ".ts": "//"}
+LEADS = {".py": "#", ".sh": "#", ".ts": "//", ".go": "//"}
 SUFFIXES = tuple(LEADS)
+# A Go test lives beside its code, out of reach of the `tests` segment, and is no component either.
+GO_TEST_TAIL = "_test.go"
+# A Go file the toolchain wrote: regenerating it erases any marker (the form `go generate` documents).
+GO_GENERATED = re.compile(r"^// Code generated .* DO NOT EDIT\.$", re.M)
+# The header counts only before the package clause, where the go tool looks for it.
+GO_PACKAGE = re.compile(r"^package\b", re.M)
 # Path segments that do not count as a component: own-but-not-a-component, generated and foreign.
 # The list is closed: a project that needs a segment of its own turns the step off wholesale with the rigor regulator —
 # it has no extension point, and that is a decision, not an omission.
@@ -100,7 +108,7 @@ SKIP = frozenset((
 # after `step` and after the digit; indentation before the comment lead carries no contract, the line-start
 # anchor holds it.
 #
-# The line must start with the comment lead of its file (`#`, or `//` in .ts): the marker is a comment.
+# The line must start with the comment lead of its file (`#`, or `//` in .ts and .go): the marker is a comment.
 # Quoted text on one line is cut off by this. A line with the lead INSIDE a multi-line literal or heredoc
 # the discriminator cannot cut off and does not try to — that would cost parsing the syntax of each language.
 #
@@ -115,9 +123,9 @@ MARK = {
 }
 HOWTO = (
     "  The trace is a COMMENT line in the file itself, next to the header (in .py also a hash,\n"
-    "  not a docstring; in .ts `//` instead of the hash):\n"
+    "  not a docstring; in .ts and .go `//` instead of the hash):\n"
     "      # complexity: keep, step <1-7> — <what breaks if the component is absent>\n"
-    "      // complexity: keep, step <1-7> — <what breaks if the component is absent>   (.ts)\n"
+    "      // complexity: keep, step <1-7> — <what breaks if the component is absent>   (.ts, .go)\n"
     "  The step is from the implementation-choice ladder of the complexity-budget skill: 1 not needed at all ·\n"
     "  2 already in the codebase · 3 stdlib does it · 4 native platform feature · 5 installed\n"
     "  dependency · 6 one line · 7 the minimum that works.\n"
@@ -215,6 +223,8 @@ older = 0
 for rel in added():
     if not rel.endswith(SUFFIXES) or set(rel.lower().split("/")) & SKIP:
         continue
+    if rel.endswith(GO_TEST_TAIL):
+        continue
     if rel in BEFORE_KIT:
         older += 1
         continue
@@ -229,6 +239,8 @@ for rel in added():
         unread.append(rel)
         continue
     if rel.endswith("__init__.py") and package_only(body):
+        continue
+    if rel.endswith(".go") and GO_GENERATED.search(GO_PACKAGE.split(body, maxsplit=1)[0]):
         continue
     targets.append((rel, body))
 

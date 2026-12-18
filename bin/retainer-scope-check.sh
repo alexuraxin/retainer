@@ -16,11 +16,13 @@
 #
 # Boundaries: only MODULE-level names are checked (functions and constants), not local variables or
 # function bodies — an internal edit of a declared function is not new scope. The check does not
-# judge whether a name is appropriate and does not replace review. Only `.py`, `.sh` and `.ts` files
-# are read, wherever they live: code under `docs/` is code. A new `.ts` file is scope as a whole; in a
-# changed one the same name patterns apply, so only a column-0 `class X` or `UPPER = ...` is caught
-# there, and `export`, `function` and `const` forms are not read. What the path exclusion leaves
-# out is named in the report, so a green exit never stands for files nobody looked at.
+# judge whether a name is appropriate and does not replace review. Only `.py`, `.sh`, `.ts` and `.go`
+# files are read, wherever they live: code under `docs/` is code. A new `.ts` or `.go` file is scope
+# as a whole, a `_test.go` beside its code included; in a changed one the same name patterns apply,
+# so only a column-0 `class X` or `UPPER = ...` is caught there, and `export`, `function`, `func`,
+# `type`, `var` and `const` forms are not read. A `.go` file under the module root's `vendor/` or
+# with the toolchain's `// Code generated ... DO NOT EDIT.` header is not scope. What the path
+# exclusion leaves out is named in the report, so a green exit never stands for files nobody looked at.
 set -uo pipefail
 # The PLUGIN tree (where the command runs from) — not to be confused with the checked tree below.
 SELF="$(cd "$(dirname "$0")/.." && pwd)"
@@ -152,11 +154,17 @@ PATTERNS = (
     re.compile(r"^([A-Z_][A-Z_0-9]*)\s*(?::[^=]+)?=\s*\S"),
     re.compile(r"^(\w[\w-]*)\s*\(\)\s*\{"),
 )
-SUFFIXES = (".py", ".sh", ".ts")
+SUFFIXES = (".py", ".sh", ".ts", ".go")
 # Documentation is filtered out by file type above, not by directory: a project may keep real code
 # under `docs/` (tools with their own tests and linters), and a prefix would drop it silently. Tests
 # and presets stay excluded — helpers of a case and the forms a preset ships are not task scope.
 SKIP = ("tests/", "presets/")
+# Go code the task did not write: the vendored tree at the module root, and a file carrying the
+# toolchain's generated header (the form `go generate` documents). Both are named in the report.
+GO_VENDOR = "vendor/"
+GO_GENERATED = re.compile(r"^// Code generated .* DO NOT EDIT\.$", re.M)
+# The header counts only before the package clause, where the go tool looks for it.
+GO_PACKAGE = re.compile(r"^package\b", re.M)
 
 
 def match_name(line):
@@ -194,15 +202,29 @@ def file_at_base(rel):
     return out.returncode == 0
 
 
+def go_foreign(rel):
+    """Whether a `.go` file is vendored or generated; an unreadable one is judged as written."""
+    if not rel.endswith(".go"):
+        return False
+    if rel.startswith(GO_VENDOR):
+        return True
+    try:
+        with open(os.path.join(ROOT, rel), encoding="utf-8", errors="replace") as fh:
+            return bool(GO_GENERATED.search(GO_PACKAGE.split(fh.read(), maxsplit=1)[0]))
+    except OSError:
+        return False
+
+
 def added_names():
     out = subprocess.run(["git", "-C", ROOT, "diff", "--unified=0", BASE, "--",
-                          "*.py", "*.sh", "*.ts"],
+                          "*.py", "*.sh", "*.ts", "*.go"],
                          capture_output=True, text=True, check=False)
     if out.returncode != 0:
         print("✗ git diff in %s against %s failed" % (ROOT, BASE))
         sys.exit(2)
     fresh = subprocess.run(["git", "-C", ROOT, "ls-files", "--others", "--exclude-standard",
-                            "*.py", "*.sh", "*.ts"], capture_output=True, text=True, check=False)
+                            "*.py", "*.sh", "*.ts", "*.go"], capture_output=True, text=True,
+                           check=False)
     chunks = [out.stdout]
     # Untracked files join the diff as is: the exclusion is decided once, in the row loop below.
     for rel in fresh.stdout.splitlines():
@@ -220,6 +242,7 @@ def added_names():
     names = {}
     fresh_files = set()
     excluded = set()
+    foreign = set()
     path = None
     skipped = False
     for row in "".join(chunks).splitlines():
@@ -228,6 +251,9 @@ def added_names():
             skipped = path.startswith(SKIP)
             if skipped:
                 excluded.add(path)
+            elif go_foreign(path):
+                skipped = True
+                foreign.add(path)
             continue
         if not row.startswith("+") or row.startswith("+++") or path is None:
             continue
@@ -244,14 +270,16 @@ def added_names():
     for name, rel in list(names.items()):
         if name in base_names(rel):
             del names[name]
-    return names, sorted(fresh_files), sorted(excluded)
+    return names, sorted(fresh_files), sorted(excluded), sorted(foreign)
 
 
-names, fresh_files, excluded = added_names()
+names, fresh_files, excluded, foreign = added_names()
 # Printed before the verdict branches, so every one of them carries it: the exclusion stays an
 # exclusion, but it is said aloud instead of reading as "the scope matches".
 for rel in excluded:
     print("  · not checked, excluded by path (%s): %s" % (", ".join(SKIP), rel))
+for rel in foreign:
+    print("  · not checked, vendored or generated Go: %s" % rel)
 undeclared_files = [rel for rel in fresh_files
                     if not re.search(re.escape(rel.split("/")[-1]), DECLARED)]
 if not names and not fresh_files:

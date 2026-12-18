@@ -68,6 +68,8 @@ In the Claude Code chat:
 /plugin install retainer
 ```
 
+In the Claude desktop app's **Add marketplace** window, enter `alexuraxin/Retainer` in the URL field, not the whole command.
+
 Restart Claude Code, then:
 
 ```

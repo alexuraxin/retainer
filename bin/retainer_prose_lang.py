@@ -18,6 +18,11 @@ comment lexer, not a parser: string and template literals are skipped whole, a r
 not known and a quote or `//` inside one can mislead it, a template nested in `${}` ends the outer
 one early, and an unclosed `/*` runs to the end of the file. With no parse, `unparsed` for it means
 the text could not be decoded.
+
+A `.go` file is judged the same way, by the same lexer with Go's string forms: a raw
+`` `...` `` string has no escapes. A `.go` file with the toolchain's
+`// Code generated ... DO NOT EDIT.` header has no findings: its comments are copied from the
+source it was generated from.
 """
 
 from __future__ import annotations
@@ -36,16 +41,23 @@ ALLOW = "retainer:allow-prose"
 # author. Matched from the comment start against a closed word list -- the escape is no wider than
 # the marker itself.
 PROSE_MARKER = re.compile(r"(?:#|//)\s*(complexity|prototype):")
-# TypeScript tokens the comment lexer tells apart: a line comment, a block comment, and the three
-# string forms, read whole so that a `//` inside a string is not taken for a comment.
-TS_TOKEN = re.compile(
+# Tokens the comment lexer tells apart: a line comment, a block comment, and the quoted string
+# forms, read whole so that a `//` inside a string is not taken for a comment. The backtick form is
+# per language.
+_C_TOKENS = (
     r"//[^\n]*"
     r"|/\*.*?(?:\*/|\Z)"
     r"|'(?:[^'\\\n]|\\.)*'"
     r'|"(?:[^"\\\n]|\\.)*"'
-    r"|`(?:[^`\\]|\\.)*`",
-    re.DOTALL,
 )
+# TypeScript: a template literal takes escapes.
+TS_TOKEN = re.compile(rf"{_C_TOKENS}|`(?:[^`\\]|\\.)*`", re.DOTALL)
+# Go: a raw string ends at the first backtick -- a backslash inside it is a plain character, and
+# read as an escape it would swallow the closing backtick.
+GO_TOKEN = re.compile(rf"{_C_TOKENS}|`[^`]*`", re.DOTALL)
+GO_GENERATED = re.compile(r"^// Code generated .* DO NOT EDIT\.$", re.M)
+# The header counts only before the package clause, where the go tool looks for it.
+GO_PACKAGE = re.compile(r"^package\b", re.M)
 LONE_CR = re.compile("\r(?!\n)")
 # A finder judges one file: `(path, text) -> [(first line, last line, kind)]`.
 Finder = Callable[[str, str], "list[tuple[int, int, str]]"]
@@ -99,10 +111,14 @@ class _ProseScan:
         }
 
     @classmethod
-    def typescript(cls, source: str) -> list[tuple[int, int, str]]:
-        """Cyrillic comments of a TypeScript file; a block comment spans its lines."""
+    def lexed(
+        cls,
+        source: str,
+        tokens: re.Pattern[str],
+    ) -> list[tuple[int, int, str]]:
+        """Cyrillic comments of a `.ts` or `.go` file, read by its tokens; a block spans lines."""
         found = []
-        for token in TS_TOKEN.finditer(source):
+        for token in tokens.finditer(source):
             text = token.group()
             if text[0] != "/" or PROSE_MARKER.match(text):
                 continue
@@ -173,8 +189,13 @@ def lifted(source: str, line: int) -> bool:
 
 
 def _lang(path: str, source: str) -> list[tuple[int, int, str]]:
-    ts_file = path.endswith(".ts")
-    found = _ProseScan.typescript(source) if ts_file else _ProseScan(source).findings()
+    if path.endswith(".go"):
+        head = GO_PACKAGE.split(source, maxsplit=1)[0]
+        found = [] if GO_GENERATED.search(head) else _ProseScan.lexed(source, GO_TOKEN)
+    elif path.endswith(".ts"):
+        found = _ProseScan.lexed(source, TS_TOKEN)
+    else:
+        found = _ProseScan(source).findings()
     return [finding for finding in found if not lifted(source, finding[0])]
 
 

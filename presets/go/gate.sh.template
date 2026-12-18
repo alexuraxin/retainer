@@ -1,0 +1,203 @@
+#!/usr/bin/env bash
+# Full quality gate of a Go module — ONE command. The set of steps is held HERE.
+# Copy to <project>/scripts/gate.sh and adapt to the project layout.
+#
+# The run itself — `step`, the summary, traps, the [rigor] regulators — comes from the engine as a frame;
+# only how the project checks itself stays here. Code steps go first, discipline steps after them, and a
+# red step does not cancel the ones after it.
+#
+# Tools come from the Go toolchain and from go.mod: staticcheck is a `tool` line, so `go tool staticcheck`
+# runs the version go.sum pins, not whatever happens to be installed on the machine.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."          # repo root (flat layout)
+COVERAGE_FLOOR=100
+
+RETAINER_HOME="${RETAINER_HOME:-$HOME/retainer}"
+GATE_FRAME="$RETAINER_HOME/bin/retainer-gate-frame.sh"
+if [ ! -f "$GATE_FRAME" ]; then
+  echo "❌ gate frame not found: $GATE_FRAME" >&2
+  echo "   Update the plugin: claude plugin update retainer@retainer" >&2
+  echo "   Or point to the engine root: RETAINER_HOME=/path/to/retainer bash scripts/gate.sh" >&2
+  exit 1
+fi
+# shellcheck source=/dev/null
+. "$GATE_FRAME"
+
+# Git hooks and a launchd CI runner start with a short PATH that has no go. The toolchain is looked up
+# once here and put first on PATH, so gofmt and `go tool` resolve beside it.
+GO="${GO:-$(command -v go || true)}"
+for cand in /opt/homebrew/bin/go /usr/local/go/bin/go /usr/local/bin/go; do
+  if [ -z "$GO" ] && [ -x "$cand" ]; then GO="$cand"; fi
+done
+[ -z "$GO" ] || { PATH="$(dirname "$GO"):$PATH"; export PATH; }
+
+# shellcheck disable=SC2034  # declared by the gate, read by the engine frame
+GATE_STEPS="
+runtime|Go toolchain
+lint|format + vet (compiles, type-checks) + staticcheck
+extras|go.mod and go.sum agree with the code
+secret_scan|scan for hardcoded secrets
+tests|tests + coverage (go test)
+guard_probe|rule guard (live command)
+hooks_check|versioned hooks wired in
+engine_steps|engine gate steps
+req_trace|requirement tracing req:ID
+"
+
+# ══ CODE HALF ═══════════════════════════════════════════════════════════════════════════════
+
+step_runtime() {
+  if [ -z "$GO" ] || [ ! -x "$GO" ]; then
+    echo "✗ go not found on PATH, in /opt/homebrew/bin, /usr/local/go/bin or /usr/local/bin. Specify: GO=/path/to/go bash scripts/gate.sh"
+    return 1
+  fi
+  echo "  $("$GO" version)"
+}
+step runtime step_runtime
+
+# All three run even when one is red, so one pass names every finding. gofmt only lists: a gate that
+# rewrites the code it judges reports "I fitted it", not "it matches".
+step_lint() {
+  local rc=0 unformatted
+  unformatted="$(gofmt -l .)" || rc=1
+  if [ -n "$unformatted" ]; then
+    echo "✗ not gofmt-formatted (run gofmt -w on them):"
+    printf '%s\n' "$unformatted" | sed 's/^/    /'
+    rc=1
+  fi
+  go vet ./... || rc=1
+  go tool staticcheck ./... || rc=1
+  return "$rc"
+}
+step lint step_lint
+
+# `go mod verify` checks the downloaded modules against go.sum; `go mod tidy -diff` prints the edit
+# tidy would make and exits non-zero, so a require the code no longer needs, or a go.sum that lags
+# go.mod, is red without the gate writing either file.
+step_extras() {
+  go mod verify && go mod tidy -diff
+}
+step extras step_extras
+
+SS="$(rigor secret_scan basic)"
+step_secret_scan() {
+  if [ -f scripts/secret-scan.sh ]; then
+    bash scripts/secret-scan.sh . "$SS"
+  else
+    echo "✗ secret_scan is enabled ($SS), but scripts/secret-scan.sh is missing — the control is not running."
+    echo "  Install it from presets/python/ (fail-closed: a security control does not stay silent)."
+    return 1
+  fi
+}
+if [ "$SS" != "false" ]; then step secret_scan step_secret_scan; else step_off secret_scan; fi
+
+# Go counts statements, not branches. A package with no _test.go file still enters the profile, at
+# 0 %, so it fails the floor by name, and a project with no tests reads below the floor rather than
+# as "no packages failed".
+step_tests() {
+  local total
+  go test -count=1 -covermode=set -coverprofile=coverage.out ./... || return 1
+  total="$(go tool cover -func=coverage.out | awk '$1 == "total:" { sub(/%$/, "", $NF); print $NF }')"
+  if ! awk -v total="$total" -v floor="$COVERAGE_FLOOR" 'BEGIN { exit !(total + 0 >= floor + 0) }'; then
+    echo "✗ statement coverage ${total:-none}% is below ${COVERAGE_FLOOR}%; not fully covered:"
+    go tool cover -func=coverage.out | awk '$1 != "total:" && $NF != "100.0%"' | sed 's/^/    /'
+    return 1
+  fi
+  echo "  statement coverage ${total}%"
+}
+step tests step_tests
+
+# ══ DISCIPLINE HALF ═══════════════════════════════════════════════════════════════════════════
+# Below are steps about policy, not about code. Each turns the gate red, but none cancels anything any more.
+
+# We actually run into the guard with a destructive command and expect a BLOCK: exactly that is what the probe feeds it.
+# Unlocked by the owner → the probe skips itself. RETAINER_HOME is set above, before the frame is sourced:
+# without the engine the gate does not start at all, so there is no "no engine" branch here — it would be unreachable.
+step_guard_probe() {
+  if [ -f "$RETAINER_HOME/hooks/selfcheck_guard.py" ]; then
+    python3 "$RETAINER_HOME/hooks/selfcheck_guard.py" \
+      || { echo "✗ the discipline guard does not block a destructive act"; return 1; }
+  else
+    # The frame exists in this tree (the gate does not start without it), but the probe does not — the rollout is incomplete.
+    # This is "nothing to check with", not a failure: the state is declared out loud and shown separately in the summary.
+    echo "  (no hooks/selfcheck_guard.py in $RETAINER_HOME — rollout incomplete, update the plugin)"
+    # shellcheck disable=SC2034  # declared by the gate, read by the engine frame
+    GATE_SKIP=1
+  fi
+}
+step guard_probe step_guard_probe
+
+# R: hooks are really wired in (rigor hooks_check). Skipped in CI (there is a fresh checkout without core.hooksPath,
+# CI itself runs the gate). The toggle's floor is "check enabled"; off = the kit's current behavior, not lower.
+step_hooks_check() {
+  local hp; hp="$(git config --get core.hooksPath 2>/dev/null || true)"
+  [ "$hp" = ".githooks" ] || {
+    echo "✗ core.hooksPath='${hp:-<unset>}' != .githooks — pre-push will not fire."
+    echo "  Wire it in: git config core.hooksPath .githooks"; return 1
+  }
+}
+if [ "$(rigor hooks_check true)" != "true" ]; then
+  step_off hooks_check
+elif [ -n "$IS_CI" ]; then
+  step_ci hooks_check
+else
+  step hooks_check step_hooks_check
+fi
+
+# R: the guard is REGISTERED as a hook (rigor guard_registration). The probe (step "rule guard")
+# proves the guard BLOCKS; this step proves it is LOADED at all. Skipped in CI. Does NOT fail the gate
+# (a warning): otherwise the first `retainer new` fails for everyone who has not wired in the engine yet.
+#
+# The check itself lives IN THE ENGINE, not here: where exactly the guard is wired is the engine's question, and it
+# has changed (settings.json → the plugin's hooks.json). A project gate must not know the wiring format,
+# otherwise every move requires a manual edit of gate.sh in EVERY project.
+if [ "$(rigor guard_registration true)" = "true" ] && [ -z "$IS_CI" ]; then
+  echo "▶ R: guard registered (the engine carries the check)"
+  WIRING="$RETAINER_HOME/bin/guard-wiring-check.sh"
+  if [ -f "$WIRING" ]; then
+    # Codes: 0 wired · 1 no wiring · 2 engine not connected · 3 doubled. All are warnings.
+    bash "$WIRING" || true
+  else
+    echo "  (no bin/guard-wiring-check.sh in $RETAINER_HOME — update the plugin; skipping)"
+  fi
+fi
+# The mark is OUTSIDE the block: inside it would travel into a foreign gate where this variable does not exist. The summary line
+# is needed so the step count in the run and in the summary matches, and the warning about an unwired guard
+# is not lost between them.
+# shellcheck disable=SC2034  # declared by the gate, read by the engine frame
+if [ "$(rigor guard_registration true)" = "true" ] && [ -z "$IS_CI" ]; then GATE_WIRING=1; fi
+
+# R: the ENGINE gate steps — in one line. The set of steps and their regulators live IN THE ENGINE, not here:
+# a project gate is a copy of the template taken at some point, and every new engine step would otherwise require
+# a manual edit of gate.sh in EVERY project.
+step_engine_steps() {
+  local STEPS_RUNNER="$RETAINER_HOME/bin/retainer-gate-steps.sh"
+  if [ -f "$STEPS_RUNNER" ]; then
+    bash "$STEPS_RUNNER" .
+  else
+    # The frame exists, the step runner does not — the rollout is incomplete. The state is declared out loud and lands
+    # in the summary on a separate line: "nothing to check with" and "passed" are different words there.
+    echo "  (no bin/retainer-gate-steps.sh in $RETAINER_HOME — rollout incomplete, update the plugin)"
+    # shellcheck disable=SC2034  # declared by the gate, read by the engine frame
+    GATE_SKIP=1
+  fi
+}
+step engine_steps step_engine_steps
+
+# R: requirement tracing req:ID + spec-drift detection (req_trace). Requirements — .retainer/requirements.md
+# (R-<n>: text, the owner edits with a key), tags `req: R-<n>` in code/tests. basic=advisory, thorough=fails.
+RT="$(rigor req_trace basic)"
+step_req_trace() {
+  if [ -f scripts/req-trace.sh ]; then
+    bash scripts/req-trace.sh . "$RT"
+  else
+    echo "  (no scripts/req-trace.sh — install it from presets/python/req-trace.sh.template; nothing to trace with)"
+    # shellcheck disable=SC2034  # declared by the gate, read by the engine frame
+    GATE_SKIP=1
+  fi
+}
+if [ "$RT" != "false" ]; then step req_trace step_req_trace; else step_off req_trace; fi
+
+# ══ OUTCOME ═══════════════════════════════════════════════════════════════════════════════════
+gate_finish              # summary and verdict: the code of the FIRST failed step, the same one goes into the incident journal

@@ -1,0 +1,9 @@
+module __MODULE__
+
+go 1.26.0
+
+toolchain go1.27.5
+
+tool honnef.co/go/tools/cmd/staticcheck
+
+require honnef.co/go/tools v0.8.2

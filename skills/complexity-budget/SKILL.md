@@ -113,13 +113,13 @@ decision is not marked", both times without blocking, and work rolled on.
 anchor in them. The rung answers "why not simpler", the rationale "why at all"; without either the
 marker does not count, and the whole form must fit on ONE line.
 
-The line is a COMMENT in the syntax of its file: a hash in `.py` and `.sh`, `//` in `.ts`; in `.py`
+The line is a COMMENT in the syntax of its file: a hash in `.py` and `.sh`, `//` in `.ts` and `.go`; in `.py`
 a module docstring does not count as a marker. The discriminator does not parse the language syntax,
 so it cannot tell a docstring from a quote of the form in text, and the comment-lead requirement is
 the only boundary it holds honestly.
 
-**Executed by a machine.** The gate step `complexity_trace` reddens on a new code file — `.py`, `.sh`
-or `.ts` — without this line.
+**Executed by a machine.** The gate step `complexity_trace` reddens on a new code file — `.py`, `.sh`,
+`.ts` or `.go` — without this line. A Go test (`_test.go`) and a generated `.go` file are not judged.
 What is judged is what was ADDED against the main branch, so old files are not required to carry the
 line, and a rename does not count as creation. Files that were already there when the project adopted
 the kit (the first commit that adds `.retainer/`) are not judged either, even when a long-lived branch
